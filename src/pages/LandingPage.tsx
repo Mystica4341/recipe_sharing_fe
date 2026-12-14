@@ -1,0 +1,498 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  ArrowRight,
+  Clock,
+  Flame,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+  Users,
+} from 'lucide-react';
+import { bookmarkApi, categoryApi, getErrorMessage, recipeApi } from '../api';
+import { RecipeCard } from '../components/RecipeCard';
+import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
+import type { Category, PaginatedRecipes, Recipe, RecipeDifficulty } from '../types/models';
+import { getRecipeThumbnail } from '../utils/recipeMedia';
+
+type TimeFilterKey = '' | 'under15' | '15to30' | '30to60' | 'over60';
+
+const REGIONS = [
+  'Northern Vietnam',
+  'Central Vietnam',
+  'Southern Vietnam',
+  'Asian',
+  'Western',
+];
+
+export function LandingPage() {
+  const { t } = useLanguage();
+  const { currentUser } = useAuth();
+
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [topRecipes, setTopRecipes] = useState<Recipe[]>([]);
+  const [feed, setFeed] = useState<PaginatedRecipes>({
+    items: [],
+    total: 0,
+    page: 1,
+    limit: 9,
+    totalPages: 0,
+  });
+  const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(new Set());
+
+  // Filters
+  const [searchInput, setSearchInput] = useState('');
+  const [keyword, setKeyword] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('');
+  const [timeFilter, setTimeFilter] = useState<TimeFilterKey>('');
+  const [difficulty, setDifficulty] = useState<RecipeDifficulty | ''>('');
+  const [region, setRegion] = useState('');
+  const [sortBy, setSortBy] = useState<'latest' | 'mostViewed' | 'cookingTime'>('latest');
+  const [page, setPage] = useState(1);
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  // Debounce keyword input
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setKeyword(searchInput.trim());
+      setPage(1);
+    }, 320);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
+  // Load categories & top viewed once
+  useEffect(() => {
+    const loadStatic = async () => {
+      try {
+        const [cats, top] = await Promise.all([
+          categoryApi.getAll(),
+          recipeApi.getTopViewed(4),
+        ]);
+        setCategories(cats);
+        setTopRecipes(top);
+      } catch {
+        // Error banner handled by main feed loader
+      }
+    };
+    void loadStatic();
+  }, []);
+
+  const activeBookmarkedIds = currentUser ? bookmarkedIds : new Set<string>();
+
+  // Load user's bookmarked recipe IDs
+  useEffect(() => {
+    if (!currentUser) return;
+    let cancelled = false;
+    const loadBookmarks = async () => {
+      try {
+        const list = await bookmarkApi.getByUser(currentUser.id);
+        if (!cancelled) setBookmarkedIds(new Set(list.map((b) => b.recipeId)));
+      } catch {
+        // ignore
+      }
+    };
+    void loadBookmarks();
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser]);
+
+  const fetchFeed = useCallback(async () => {
+    let minCookingTime: number | undefined;
+    let maxCookingTime: number | undefined;
+    if (timeFilter === 'under15') maxCookingTime = 15;
+    else if (timeFilter === '15to30') {
+      minCookingTime = 15;
+      maxCookingTime = 30;
+    } else if (timeFilter === '30to60') {
+      minCookingTime = 30;
+      maxCookingTime = 60;
+    } else if (timeFilter === 'over60') {
+      minCookingTime = 60;
+    }
+
+    return await recipeApi.search({
+      keyword: keyword || undefined,
+      category: selectedCategory || undefined,
+      difficulty: difficulty || undefined,
+      region: region || undefined,
+      minCookingTime,
+      maxCookingTime,
+      status: 'PUBLISHED',
+      sortBy,
+      page,
+      limit: 9,
+    });
+  }, [keyword, selectedCategory, timeFilter, difficulty, region, sortBy, page]);
+
+  const loadFeed = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await fetchFeed();
+      setFeed(result);
+    } catch (err) {
+      setError(getErrorMessage(err, t.common.backendOffline));
+    } finally {
+      setLoading(false);
+    }
+  }, [fetchFeed, t.common.backendOffline]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const run = async () => {
+      try {
+        const result = await fetchFeed();
+        if (!cancelled) {
+          setFeed(result);
+          setError(null);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(getErrorMessage(err, t.common.backendOffline));
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    void run();
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchFeed, t.common.backendOffline]);
+
+  const handleToggleBookmark = async (recipeId: string) => {
+    if (!currentUser) return;
+    const isSaved = bookmarkedIds.has(recipeId);
+    try {
+      if (isSaved) {
+        await bookmarkApi.removeByUserAndRecipe(currentUser.id, recipeId);
+        setBookmarkedIds((prev) => {
+          const next = new Set(prev);
+          next.delete(recipeId);
+          return next;
+        });
+      } else {
+        await bookmarkApi.create({ userId: currentUser.id, recipeId });
+        setBookmarkedIds((prev) => new Set(prev).add(recipeId));
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const resetFilters = () => {
+    setSearchInput('');
+    setKeyword('');
+    setSelectedCategory('');
+    setTimeFilter('');
+    setDifficulty('');
+    setRegion('');
+    setSortBy('latest');
+    setPage(1);
+  };
+
+  const hasActiveFilters = Boolean(
+    keyword || selectedCategory || timeFilter || difficulty || region || sortBy !== 'latest',
+  );
+
+  const featuredRecipe = topRecipes[0] ?? feed.items[0] ?? null;
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      {/* Editorial Hero */}
+      <section className="grid items-center gap-10 border-b border-[#E6DDD0] pb-12 lg:grid-cols-12">
+        <div className="lg:col-span-7">
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#C84B31]">
+            {t.home.eyebrow}
+          </p>
+          <h1 className="font-editorial mt-3 text-4xl font-semibold leading-[1.12] tracking-tight text-[#1C1917] sm:text-5xl">
+            {t.home.heroTitle}
+          </h1>
+          <p className="mt-4 max-w-xl text-base leading-relaxed text-[#57534E]">
+            {t.home.heroSubtitle}
+          </p>
+
+          {/* Search Bar */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setKeyword(searchInput.trim());
+              setPage(1);
+            }}
+            className="mt-7 flex max-w-xl items-center rounded-full border border-[#D9CEBE] bg-white p-1.5 shadow-xs focus-within:border-[#C84B31]"
+          >
+            <Search className="ml-3.5 h-5 w-5 shrink-0 text-[#78716C]" />
+            <input
+              type="text"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder={t.home.searchPlaceholder}
+              className="w-full bg-transparent px-3 py-2 text-sm text-[#1C1917] placeholder:text-[#A8A29E] focus:outline-none"
+            />
+            <button
+              type="submit"
+              className="shrink-0 rounded-full bg-[#C84B31] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#A63A24] cursor-pointer"
+            >
+              {t.home.searchBtn}
+            </button>
+          </form>
+        </div>
+
+        {/* Featured Editorial Card */}
+        {featuredRecipe && (
+          <div className="lg:col-span-5">
+            <Link
+              to={`/recipes/${featuredRecipe.slug}`}
+              className="group relative block overflow-hidden rounded-3xl border border-[#E6DDD0] bg-white shadow-sm"
+            >
+              <div className="aspect-[4/3] overflow-hidden bg-[#F2ECE1]">
+                <img
+                  src={getRecipeThumbnail(featuredRecipe)}
+                  alt={featuredRecipe.title}
+                  className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                />
+              </div>
+              <div className="p-5">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#C84B31]">
+                  <Flame className="h-3.5 w-3.5" />
+                  {t.home.featuredLabel}
+                </span>
+                <h2 className="font-editorial mt-1.5 text-2xl font-semibold text-[#1C1917] group-hover:text-[#C84B31]">
+                  {featuredRecipe.title}
+                </h2>
+                <div className="mt-3 flex items-center justify-between text-xs text-[#78716C]">
+                  <div className="flex items-center gap-3">
+                    <span className="inline-flex items-center gap-1">
+                      <Clock className="h-3.5 w-3.5" />
+                      {featuredRecipe.cookingTimeMinutes} {t.recipe.mins}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <Users className="h-3.5 w-3.5" />
+                      {featuredRecipe.servings} {t.recipe.servings}
+                    </span>
+                  </div>
+                  <span className="inline-flex items-center gap-1 font-semibold text-[#1C1917] group-hover:text-[#C84B31]">
+                    {t.home.viewRecipe}
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </span>
+                </div>
+              </div>
+            </Link>
+          </div>
+        )}
+      </section>
+
+      {/* Category Pills + Smart Filter Controls */}
+      <section className="mt-8 space-y-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedCategory('');
+              setPage(1);
+            }}
+            className={`rounded-full px-4 py-1.5 text-xs font-semibold transition cursor-pointer ${
+              selectedCategory === ''
+                ? 'bg-[#1C1917] text-[#FAF7F2]'
+                : 'border border-[#E6DDD0] bg-white text-[#57534E] hover:border-[#1C1917] hover:text-[#1C1917]'
+            }`}
+          >
+            {t.home.allCategories}
+          </button>
+          {categories.map((cat) => (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() => {
+                setSelectedCategory(cat.slug === selectedCategory ? '' : cat.slug);
+                setPage(1);
+              }}
+              className={`rounded-full px-4 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                selectedCategory === cat.slug
+                  ? 'bg-[#C84B31] text-white'
+                  : 'border border-[#E6DDD0] bg-white text-[#57534E] hover:border-[#C84B31] hover:text-[#C84B31]'
+              }`}
+            >
+              {cat.name}
+            </button>
+          ))}
+        </div>
+
+        {/* Secondary Multi-Criteria Filters */}
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#E6DDD0] bg-[#F2ECE1]/60 p-3.5">
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#57534E]">
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+          </span>
+
+          <select
+            aria-label={t.home.filterTime}
+            value={timeFilter}
+            onChange={(e) => {
+              setTimeFilter(e.target.value as TimeFilterKey);
+              setPage(1);
+            }}
+            className="rounded-xl border border-[#E6DDD0] bg-white px-3 py-1.5 text-xs font-medium text-[#1C1917] focus:border-[#C84B31] focus:outline-none"
+          >
+            <option value="">{t.home.timeAny}</option>
+            <option value="under15">{t.home.timeUnder15}</option>
+            <option value="15to30">{t.home.time15to30}</option>
+            <option value="30to60">{t.home.time30to60}</option>
+            <option value="over60">{t.home.timeOver60}</option>
+          </select>
+
+          <select
+            aria-label={t.home.filterDifficulty}
+            value={difficulty}
+            onChange={(e) => {
+              setDifficulty(e.target.value as RecipeDifficulty | '');
+              setPage(1);
+            }}
+            className="rounded-xl border border-[#E6DDD0] bg-white px-3 py-1.5 text-xs font-medium text-[#1C1917] focus:border-[#C84B31] focus:outline-none"
+          >
+            <option value="">{t.home.difficultyAny}</option>
+            <option value="EASY">{t.difficulty.EASY}</option>
+            <option value="MEDIUM">{t.difficulty.MEDIUM}</option>
+            <option value="HARD">{t.difficulty.HARD}</option>
+          </select>
+
+          <select
+            aria-label={t.home.filterRegion}
+            value={region}
+            onChange={(e) => {
+              setRegion(e.target.value);
+              setPage(1);
+            }}
+            className="rounded-xl border border-[#E6DDD0] bg-white px-3 py-1.5 text-xs font-medium text-[#1C1917] focus:border-[#C84B31] focus:outline-none"
+          >
+            <option value="">{t.home.regionAny}</option>
+            {REGIONS.map((r) => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label={t.home.sortBy}
+            value={sortBy}
+            onChange={(e) => {
+              setSortBy(e.target.value as 'latest' | 'mostViewed' | 'cookingTime');
+              setPage(1);
+            }}
+            className="rounded-xl border border-[#E6DDD0] bg-white px-3 py-1.5 text-xs font-medium text-[#1C1917] focus:border-[#C84B31] focus:outline-none"
+          >
+            <option value="latest">{t.home.sortLatest}</option>
+            <option value="mostViewed">{t.home.sortMostViewed}</option>
+            <option value="cookingTime">{t.home.sortFastest}</option>
+          </select>
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="ml-auto inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-[#C84B31] hover:bg-white cursor-pointer"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              {t.home.resetFilters}
+            </button>
+          )}
+        </div>
+      </section>
+
+      {/* Main Feed */}
+      <section className="mt-10">
+        <div className="mb-6 flex items-baseline justify-between">
+          <h2 className="font-editorial text-2xl font-semibold text-[#1C1917]">
+            {t.home.latestSection}
+          </h2>
+          {!loading && !error && (
+            <span className="text-xs font-medium text-[#78716C]">
+              {feed.total} {t.home.resultsCount}
+            </span>
+          )}
+        </div>
+
+        {error ? (
+          <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-center">
+            <p className="text-sm font-medium text-red-800">{error}</p>
+            <p className="mt-1 text-xs text-red-600">{t.common.backendOffline}</p>
+            <button
+              type="button"
+              onClick={() => void loadFeed()}
+              className="mt-4 rounded-full bg-red-700 px-4 py-2 text-xs font-semibold text-white hover:bg-red-800 cursor-pointer"
+            >
+              {t.common.retry}
+            </button>
+          </div>
+        ) : loading ? (
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {[1, 2, 3].map((idx) => (
+              <div
+                key={idx}
+                className="h-96 animate-pulse rounded-2xl border border-[#E6DDD0] bg-[#F2ECE1]/70"
+              />
+            ))}
+          </div>
+        ) : feed.items.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-[#D6CBBC] bg-white p-12 text-center">
+            <h3 className="font-editorial text-xl font-semibold text-[#1C1917]">
+              {t.home.emptyTitle}
+            </h3>
+            <p className="mt-2 text-sm text-[#78716C]">{t.home.emptyHint}</p>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="mt-5 rounded-full bg-[#1C1917] px-5 py-2 text-xs font-semibold text-white hover:bg-[#C84B31] cursor-pointer"
+              >
+                {t.home.resetFilters}
+              </button>
+            )}
+          </div>
+        ) : (
+          <>
+            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {feed.items.map((recipe) => (
+                <RecipeCard
+                  key={recipe.id}
+                  recipe={recipe}
+                  bookmarked={activeBookmarkedIds.has(recipe.id)}
+                  onToggleBookmark={currentUser ? handleToggleBookmark : undefined}
+                />
+              ))}
+            </div>
+
+            {/* Pagination */}
+            {feed.totalPages > 1 && (
+              <div className="mt-10 flex items-center justify-center gap-3">
+                <button
+                  type="button"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="rounded-full border border-[#E6DDD0] bg-white px-4 py-2 text-xs font-semibold text-[#1C1917] disabled:opacity-40 hover:border-[#1C1917] cursor-pointer"
+                >
+                  {t.home.prevPage}
+                </button>
+                <span className="text-xs font-medium text-[#57534E]">
+                  {feed.page} / {feed.totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={page >= feed.totalPages}
+                  onClick={() => setPage((p) => Math.min(feed.totalPages, p + 1))}
+                  className="rounded-full border border-[#E6DDD0] bg-white px-4 py-2 text-xs font-semibold text-[#1C1917] disabled:opacity-40 hover:border-[#1C1917] cursor-pointer"
+                >
+                  {t.home.nextPage}
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </section>
+    </div>
+  );
+}
