@@ -6,105 +6,124 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { userApi } from '../api';
+import { authApi } from '../api';
 import type { User } from '../types/models';
+
+interface RegisterPayload {
+  email: string;
+  username: string;
+  displayName: string;
+  password: string;
+}
 
 interface AuthContextValue {
   currentUser: User | null;
-  availableUsers: User[];
-  loadingUsers: boolean;
-  selectUser: (user: User | null) => void;
-  refreshUsers: () => Promise<User[]>;
-  signOut: () => void;
+  loadingAuth: boolean;
+  isAdmin: boolean;
+  isChefOrAdmin: boolean;
+  login: (identifier: string, password: string) => Promise<User>;
+  register: (payload: RegisterPayload) => Promise<User>;
+  logout: () => void;
+  refreshProfile: () => Promise<User | null>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
-const STORAGE_KEY = 'recipe_sharing_active_user_id';
+const TOKEN_STORAGE_KEY = 'access_token';
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [availableUsers, setAvailableUsers] = useState<User[]>([]);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
-  const [loadingUsers, setLoadingUsers] = useState(true);
+  const [loadingAuth, setLoadingAuth] = useState(true);
 
-  const refreshUsers = useCallback(async (): Promise<User[]> => {
+  const refreshProfile = useCallback(async (): Promise<User | null> => {
+    const token = localStorage.getItem(TOKEN_STORAGE_KEY);
+    if (!token) {
+      setCurrentUser(null);
+      setLoadingAuth(false);
+      return null;
+    }
+
     try {
-      const users = await userApi.getAll(false);
-      setAvailableUsers(users);
-      const savedId = localStorage.getItem(STORAGE_KEY);
-      if (savedId) {
-        const found = users.find((u) => u.id === savedId) ?? null;
-        setCurrentUser(found);
-      } else if (users.length > 0) {
-        // Default to the seeded regular foodie account for effortless testing
-        const defaultUser =
-          users.find((u) => u.username === 'foodieminh') ??
-          users.find((u) => u.role === 'ADMIN') ??
-          users[0];
-        setCurrentUser(defaultUser);
-        localStorage.setItem(STORAGE_KEY, defaultUser.id);
-      }
-      return users;
+      const user = await authApi.me();
+      setCurrentUser(user);
+      return user;
     } catch {
-      return [];
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+      setCurrentUser(null);
+      return null;
     } finally {
-      setLoadingUsers(false);
+      setLoadingAuth(false);
     }
   }, []);
 
   useEffect(() => {
     let cancelled = false;
-    const init = async () => {
+    const bootstrapSession = async () => {
+      const token = localStorage.getItem(TOKEN_STORAGE_KEY);
+      if (!token) {
+        if (!cancelled) {
+          setCurrentUser(null);
+          setLoadingAuth(false);
+        }
+        return;
+      }
+
       try {
-        const users = await userApi.getAll(false);
-        if (cancelled) return;
-        setAvailableUsers(users);
-        const savedId = localStorage.getItem(STORAGE_KEY);
-        if (savedId) {
-          setCurrentUser(users.find((u) => u.id === savedId) ?? null);
-        } else if (users.length > 0) {
-          const defaultUser =
-            users.find((u) => u.username === 'foodieminh') ??
-            users.find((u) => u.role === 'ADMIN') ??
-            users[0];
-          setCurrentUser(defaultUser);
-          localStorage.setItem(STORAGE_KEY, defaultUser.id);
+        const user = await authApi.me();
+        if (!cancelled) {
+          setCurrentUser(user);
         }
       } catch {
-        // ignore
+        localStorage.removeItem(TOKEN_STORAGE_KEY);
+        if (!cancelled) {
+          setCurrentUser(null);
+        }
       } finally {
-        if (!cancelled) setLoadingUsers(false);
+        if (!cancelled) {
+          setLoadingAuth(false);
+        }
       }
     };
-    void init();
+
+    void bootstrapSession();
     return () => {
       cancelled = true;
     };
   }, []);
 
-  const selectUser = (user: User | null) => {
-    setCurrentUser(user);
-    if (user) {
-      localStorage.setItem(STORAGE_KEY, user.id);
-    } else {
-      localStorage.removeItem(STORAGE_KEY);
-    }
-  };
+  const login = useCallback(async (identifier: string, password: string): Promise<User> => {
+    const res = await authApi.login({ identifier, password });
+    localStorage.setItem(TOKEN_STORAGE_KEY, res.accessToken);
+    setCurrentUser(res.user);
+    return res.user;
+  }, []);
 
-  const signOut = () => {
+  const register = useCallback(async (payload: RegisterPayload): Promise<User> => {
+    const res = await authApi.register(payload);
+    localStorage.setItem(TOKEN_STORAGE_KEY, res.accessToken);
+    setCurrentUser(res.user);
+    return res.user;
+  }, []);
+
+  const logout = useCallback(() => {
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
     setCurrentUser(null);
-    localStorage.removeItem(STORAGE_KEY);
-  };
+  }, []);
+
+  const isAdmin = currentUser?.role === 'ADMIN';
+  const isChefOrAdmin = currentUser?.role === 'ADMIN' || currentUser?.role === 'CHEF';
 
   return (
     <AuthContext.Provider
       value={{
         currentUser,
-        availableUsers,
-        loadingUsers,
-        selectUser,
-        refreshUsers,
-        signOut,
+        loadingAuth,
+        isAdmin,
+        isChefOrAdmin,
+        login,
+        register,
+        logout,
+        refreshProfile,
       }}
     >
       {children}

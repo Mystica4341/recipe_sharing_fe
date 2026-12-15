@@ -5,11 +5,10 @@ import {
   Bookmark,
   CheckCheck,
   ChefHat,
+  ChevronDown,
   Globe,
   LogOut,
   Shield,
-  User as UserIcon,
-  ChevronDown,
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
@@ -19,7 +18,7 @@ import { getUserInitials } from '../utils/recipeMedia';
 
 export function Navbar() {
   const { lang, toggleLang, t } = useLanguage();
-  const { currentUser, availableUsers, selectUser, signOut } = useAuth();
+  const { currentUser, isChefOrAdmin, logout } = useAuth();
   const navigate = useNavigate();
 
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
@@ -48,7 +47,7 @@ export function Navbar() {
           setUnreadCount(count);
         }
       } catch {
-        // Silently ignore when backend is offline
+        // Silently ignore when backend is offline or token expires
       }
     };
     void load();
@@ -130,12 +129,14 @@ export function Navbar() {
               {t.nav.cookbook}
             </span>
           </NavLink>
-          <NavLink to="/admin" className={navLinkClass}>
-            <span className="inline-flex items-center gap-1.5">
-              <Shield className="h-3.5 w-3.5" />
-              {t.nav.admin}
-            </span>
-          </NavLink>
+          {isChefOrAdmin && (
+            <NavLink to="/admin" className={navLinkClass}>
+              <span className="inline-flex items-center gap-1.5">
+                <Shield className="h-3.5 w-3.5" />
+                {t.nav.admin}
+              </span>
+            </NavLink>
+          )}
         </nav>
 
         {/* Right Controls */}
@@ -218,7 +219,7 @@ export function Navbar() {
             </div>
           )}
 
-          {/* User Switcher / Sign In */}
+          {/* Account Menu or Sign In */}
           {currentUser ? (
             <div className="relative" ref={userRef}>
               <button
@@ -229,7 +230,7 @@ export function Navbar() {
                 <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#1C1917] text-[11px] font-bold text-[#FAF7F2]">
                   {getUserInitials(currentUser.displayName)}
                 </span>
-                <span className="hidden max-w-[100px] truncate sm:inline">
+                <span className="hidden max-w-[110px] truncate sm:inline">
                   {currentUser.displayName}
                 </span>
                 <ChevronDown className="h-3.5 w-3.5 text-[#78716C]" />
@@ -262,61 +263,24 @@ export function Navbar() {
                     >
                       {t.nav.cookbook}
                     </Link>
-                    <Link
-                      to="/admin"
-                      onClick={() => setShowUserMenu(false)}
-                      className="block px-4 py-2 text-xs font-medium text-[#1C1917] hover:bg-[#FAF7F2]"
-                    >
-                      {t.nav.admin}
-                    </Link>
+                    {isChefOrAdmin && (
+                      <Link
+                        to="/admin"
+                        onClick={() => setShowUserMenu(false)}
+                        className="block px-4 py-2 text-xs font-medium text-[#1C1917] hover:bg-[#FAF7F2]"
+                      >
+                        {t.nav.admin}
+                      </Link>
+                    )}
                   </div>
-
-                  {/* Switch demo account */}
-                  {availableUsers.length > 1 && (
-                    <div className="border-b border-[#F2ECE1] py-1.5">
-                      <p className="px-4 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#78716C]">
-                        {t.nav.switchDemoUser}
-                      </p>
-                      {availableUsers.map((u) => (
-                        <button
-                          key={u.id}
-                          type="button"
-                          onClick={() => {
-                            selectUser(u);
-                            setShowUserMenu(false);
-                          }}
-                          className={`flex w-full items-center justify-between px-4 py-1.5 text-left text-xs transition hover:bg-[#FAF7F2] cursor-pointer ${
-                            u.id === currentUser.id
-                              ? 'font-semibold text-[#C84B31]'
-                              : 'text-[#57534E]'
-                          }`}
-                        >
-                          <span className="truncate">{u.displayName}</span>
-                          <span className="rounded bg-[#F2ECE1] px-1.5 py-0.5 text-[10px] font-medium text-[#57534E]">
-                            {u.role}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
 
                   <div className="py-1">
                     <button
                       type="button"
                       onClick={() => {
+                        logout();
                         setShowUserMenu(false);
-                        navigate('/auth');
-                      }}
-                      className="flex w-full items-center gap-2 px-4 py-2 text-xs text-[#57534E] hover:bg-[#FAF7F2] hover:text-[#1C1917] cursor-pointer"
-                    >
-                      <UserIcon className="h-3.5 w-3.5" />
-                      {t.nav.signIn}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        signOut();
-                        setShowUserMenu(false);
+                        navigate('/');
                       }}
                       className="flex w-full items-center gap-2 px-4 py-2 text-xs text-red-600 hover:bg-red-50 cursor-pointer"
                     >

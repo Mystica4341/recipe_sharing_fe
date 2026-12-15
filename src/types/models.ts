@@ -84,6 +84,11 @@ export interface User {
   updatedAt: string;
 }
 
+export interface AuthResponse {
+  accessToken: string;
+  user: User;
+}
+
 export interface Bookmark {
   id: string;
   userId: string;
@@ -96,6 +101,7 @@ export interface Bookmark {
 export interface Review {
   id: string;
   userId: string;
+  authorName?: string;
   recipeId: string;
   rating: number;
   comment: string | null;

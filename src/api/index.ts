@@ -1,4 +1,5 @@
 export { axiosClient, getErrorMessage, type ApiError } from './axiosClient';
+export { authApi } from './authApi';
 export { recipeApi } from './recipeApi';
 export { recipeIngredientApi } from './recipeIngredientApi';
 export { recipeStepApi } from './recipeStepApi';

@@ -6,7 +6,7 @@ interface FailedApiCall {
   method: string;
 }
 
-test.describe('Recipe Sharing Platform — Live Edge E2E', () => {
+test.describe('Recipe Sharing Platform — Live Edge E2E (Guest & JWT Auth)', () => {
   let consoleErrors: string[];
   let failedApiCalls: FailedApiCall[];
 
@@ -40,117 +40,116 @@ test.describe('Recipe Sharing Platform — Live Edge E2E', () => {
     expect(consoleErrors, 'Unexpected browser console/page errors').toEqual([]);
   });
 
-  test('Landing Page loads live PostgreSQL recipes, filters by category, and toggles VI/EN', async ({
+  test('Guest can browse Landing Page, filter by category, and toggle VI/EN without logging in', async ({
     page,
   }) => {
     await page.goto('/');
 
-    // Ensure backend is online and seeded recipes loaded
+    // Default state is Guest: Sign In button visible, Admin CMS link hidden
+    await expect(page.getByRole('link', { name: 'Đăng nhập' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Quản trị CMS' })).toHaveCount(0);
+
+    // Live PostgreSQL recipes & categories render cleanly for Guest
     await expect(page.getByText('Không kết nối được Backend API')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Khám phá công thức' })).toBeVisible();
     await expect(page.getByText('Phở Bò Hà Nội').first()).toBeVisible();
     await expect(page.getByText('Gỏi Ngó Sen Chay').first()).toBeVisible();
 
-    // Verify categories loaded from GET /api/categories
-    const soupPill = page.getByRole('button', { name: 'Soup', exact: true });
     const veganPill = page.getByRole('button', { name: 'Vegan', exact: true });
-    await expect(soupPill).toBeVisible();
     await expect(veganPill).toBeVisible();
-
-    // Filter by Vegan via live GET /api/recipes/search?category=vegan
     await veganPill.click();
     await expect(page.getByText('1 công thức phù hợp')).toBeVisible();
     await expect(page.locator('article', { hasText: 'Gỏi Ngó Sen Chay' })).toBeVisible();
     await expect(page.locator('article', { hasText: 'Phở Bò Hà Nội' })).toHaveCount(0);
 
-    // Reset filters
     await page.getByRole('button', { name: 'Xóa bộ lọc' }).click();
     await expect(page.getByText('2 công thức phù hợp')).toBeVisible();
 
-    // Toggle language VI -> EN -> VI
+    // Toggle VI -> EN -> VI
     const langBtn = page.getByTitle('Switch Language (VI / EN)');
     await langBtn.click();
-    await expect(
-      page.getByRole('heading', {
-        name: /Cook with confidence/i,
-      }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Cook with confidence/i })).toBeVisible();
     await langBtn.click();
-    await expect(
-      page.getByRole('heading', {
-        name: /Nấu ăn ngon hơn mỗi ngày/i,
-      }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Nấu ăn ngon hơn mỗi ngày/i })).toBeVisible();
   });
 
-  test('Recipe Detail loads ingredients, steps, reviews, interactive checklists, and AI Chef', async ({
+  test('Guest can read Recipe Detail, use interactive checklists, and ask AI Chef', async ({
     page,
   }) => {
     await page.goto('/');
-
-    // Navigate into Phở Bò Hà Nội
     await page.locator('article a', { hasText: 'Phở Bò Hà Nội' }).first().click();
     await expect(page).toHaveURL(/\/recipes\/pho-bo-ha-noi$/);
 
-    // Verify recipe content loaded from GET /api/recipes/slug/pho-bo-ha-noi
     await expect(page.getByRole('heading', { level: 1, name: 'Phở Bò Hà Nội' })).toBeVisible();
     await expect(page.getByText('Bánh phở tươi')).toBeVisible();
     await expect(page.getByText('Bước 1')).toBeVisible();
 
-    // Interactive ingredient checklist updates progress
-    const ingredientRow = page.locator('label', { hasText: 'Bánh phở tươi' });
-    await ingredientRow.click();
-    await expect(page.getByText(/^1\/\d+ hoàn thành$/).first()).toBeVisible();
+    // Community review displays real authorName even as Guest
+    await expect(page.getByText('Minh Foodie')).toBeVisible();
 
-    // Interactive step checklist updates progress
+    // Check off 1 ingredient & 1 step
+    await page.locator('label', { hasText: 'Bánh phở tươi' }).click();
+    await expect(page.getByText(/^1\/\d+ hoàn thành$/).first()).toBeVisible();
     await page.locator('ol li', { hasText: 'Bước 1' }).click();
     await expect(page.getByText(/^1\/\d+ hoàn thành$/)).toHaveCount(2);
 
-    // Click 1-tap AI Chef quick prompt -> opens Floating Chatbox with context-aware reply
+    // 1-tap AI Chef quick prompt works for Guest
     await page.getByRole('button', { name: 'Nguyên liệu thay thế cho món này?' }).click();
     const chatbox = page.locator('aside');
     await expect(chatbox).toBeVisible();
     await expect(chatbox.getByText(/Với món "Phở Bò Hà Nội"/)).toBeVisible({ timeout: 5_000 });
   });
 
-  test('Personal Cookbook loads bookmarked recipes for demo user from PostgreSQL', async ({
-    page,
-  }) => {
-    await page.goto('/');
-
-    // Wait until AuthContext finishes loading default demo user (foodieminh)
-    await expect(page.getByRole('button', { name: /Minh Foodie/i })).toBeVisible();
-
-    await page.getByRole('link', { name: 'Sổ tay của tôi' }).click();
-    await expect(page).toHaveURL(/\/cookbook$/);
-    await expect(page.getByRole('heading', { name: 'Sổ tay Nấu ăn Cá nhân' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Phở Bò Hà Nội' })).toBeVisible();
-  });
-
-  test('Admin CMS loads Overview KPIs, Recipes table, Categories & Tags, and Users moderation', async ({
+  test('Guest is blocked from /admin, then logs in as USER (Pa$$w0rd) to view Personal Cookbook', async ({
     page,
   }) => {
     await page.goto('/admin');
+    await expect(
+      page.getByRole('heading', { name: /Khu vực dành riêng cho Đầu bếp & Quản trị viên/i }),
+    ).toBeVisible();
 
-    // Tab 1: Overview Dashboard
+    // Login as Minh Foodie (USER) with real bcrypt + JWT
+    await page.goto('/auth');
+    await page.getByRole('button', { name: /Minh Foodie/i }).click();
+    await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole('button', { name: /Minh Foodie/i })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Quản trị CMS' })).toHaveCount(0);
+
+    // Navigate to Cookbook and see bookmarked Phở Bò Hà Nội
+    await page.getByRole('navigation').getByRole('link', { name: 'Sổ tay của tôi' }).click();
+    await expect(page).toHaveURL(/\/cookbook$/);
+    await expect(page.getByRole('heading', { name: 'Sổ tay Nấu ăn Cá nhân' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Phở Bò Hà Nội' }).first()).toBeVisible();
+  });
+
+  test('ADMIN logs in with real JWT (Pa$$w0rd) and accesses full Admin CMS portal', async ({
+    page,
+  }) => {
+    await page.goto('/auth');
+    await page.getByRole('button', { name: /Admin Chef/i }).click();
+    await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+
+    await expect(page).toHaveURL(/\/admin$/);
     await expect(page.getByRole('heading', { name: /Trung tâm Quản trị/i })).toBeVisible();
     await expect(page.getByText('Top 5 Công thức được xem nhiều nhất')).toBeVisible();
     await expect(page.getByRole('cell', { name: 'Phở Bò Hà Nội' })).toBeVisible();
 
-    // Tab 2: Recipes CMS (includes seeded DRAFT recipe)
+    // Recipes tab shows all 3 seeded recipes including DRAFT Bún Chả Hà Nội
     await page.getByRole('button', { name: /Công thức \(\d+\)/ }).click();
     await expect(page.getByText('Phở Bò Hà Nội')).toBeVisible();
     await expect(page.getByText('Gỏi Ngó Sen Chay')).toBeVisible();
     await expect(page.getByText('Bún Chả Hà Nội')).toBeVisible();
 
-    // Tab 3: Categories & Tags
+    // Taxonomy tab
     await page.getByRole('button', { name: /Danh mục & Tags/ }).click();
     await expect(page.getByText('Soup', { exact: true })).toBeVisible();
     await expect(page.getByText('#Traditional')).toBeVisible();
 
-    // Tab 4: Users & Reviews Moderation
+    // Users & Reviews Moderation tab
     await page.getByRole('button', { name: /Người dùng & Đánh giá/ }).click();
-    await expect(page.getByText('Admin Chef')).toBeVisible();
-    await expect(page.getByText('Minh Foodie')).toBeVisible();
+    await expect(page.getByText('@admin')).toBeVisible();
+    await expect(page.getByText('@foodieminh')).toBeVisible();
   });
 });

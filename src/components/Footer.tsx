@@ -1,9 +1,11 @@
 import { Link } from 'react-router-dom';
 import { ChefHat } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 
 export function Footer() {
   const { t } = useLanguage();
+  const { isChefOrAdmin } = useAuth();
 
   return (
     <footer className="mt-20 border-t border-[#E6DDD0] bg-[#F2ECE1]/60">
@@ -23,9 +25,11 @@ export function Footer() {
           <Link to="/cookbook" className="hover:text-[#C84B31]">
             {t.nav.cookbook}
           </Link>
-          <Link to="/admin" className="hover:text-[#C84B31]">
-            {t.nav.admin}
-          </Link>
+          {isChefOrAdmin && (
+            <Link to="/admin" className="hover:text-[#C84B31]">
+              {t.nav.admin}
+            </Link>
+          )}
         </div>
       </div>
     </footer>

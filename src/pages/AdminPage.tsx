@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Ban,
   BookOpen,
@@ -6,6 +7,7 @@ import {
   Eye,
   EyeOff,
   FolderKanban,
+  Lock,
   Pencil,
   Plus,
   RotateCcw,
@@ -23,7 +25,7 @@ type AdminTab = 'dashboard' | 'recipes' | 'taxonomy' | 'moderation';
 
 export function AdminPage() {
   const { t } = useLanguage();
-  const { currentUser, availableUsers } = useAuth();
+  const { currentUser, loadingAuth, isAdmin, isChefOrAdmin } = useAuth();
 
   const [tab, setTab] = useState<AdminTab>('dashboard');
   const [recipes, setRecipes] = useState<Recipe[]>([]);
@@ -47,13 +49,14 @@ export function AdminPage() {
   const [loading, setLoading] = useState(true);
 
   const loadAll = useCallback(async () => {
+    if (!isChefOrAdmin) return;
     try {
       const [allRecs, top, cats, tgs, usrs] = await Promise.all([
-        recipeApi.getAll(true),
+        recipeApi.getAll(isAdmin),
         recipeApi.getTopViewed(5),
         categoryApi.getAll(),
         tagApi.getAll(),
-        userApi.getAll(true),
+        isAdmin ? userApi.getAll(true) : Promise.resolve<User[]>([]),
       ]);
       setRecipes(allRecs);
       setTopRecipes(top);
@@ -70,18 +73,19 @@ export function AdminPage() {
     } finally {
       setLoading(false);
     }
-  }, [moderationRecipeId, t.common.backendOffline]);
+  }, [isAdmin, isChefOrAdmin, moderationRecipeId, t.common.backendOffline]);
 
   useEffect(() => {
+    if (loadingAuth || !isChefOrAdmin) return;
     let cancelled = false;
     const init = async () => {
       try {
         const [allRecs, top, cats, tgs, usrs] = await Promise.all([
-          recipeApi.getAll(true),
+          recipeApi.getAll(isAdmin),
           recipeApi.getTopViewed(5),
           categoryApi.getAll(),
           tagApi.getAll(),
-          userApi.getAll(true),
+          isAdmin ? userApi.getAll(true) : Promise.resolve<User[]>([]),
         ]);
         if (cancelled) return;
         setRecipes(allRecs);
@@ -103,10 +107,10 @@ export function AdminPage() {
     return () => {
       cancelled = true;
     };
-  }, [t.common.backendOffline]);
+  }, [isAdmin, isChefOrAdmin, loadingAuth, t.common.backendOffline]);
 
   useEffect(() => {
-    if (!moderationRecipeId) return;
+    if (!isAdmin || !moderationRecipeId) return;
     const loadReviews = async () => {
       try {
         const list = await reviewApi.getByRecipe(moderationRecipeId, true);
@@ -116,7 +120,45 @@ export function AdminPage() {
       }
     };
     void loadReviews();
-  }, [moderationRecipeId]);
+  }, [isAdmin, moderationRecipeId]);
+
+  if (loadingAuth) {
+    return (
+      <div className="mx-auto max-w-4xl px-4 py-16">
+        <div className="h-48 animate-pulse rounded-3xl bg-[#F2ECE1]" />
+      </div>
+    );
+  }
+
+  if (!isChefOrAdmin) {
+    return (
+      <div className="mx-auto max-w-xl px-4 py-20 text-center">
+        <div className="rounded-3xl border border-[#E6DDD0] bg-white p-10 shadow-xs">
+          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#F8EBDF] text-[#C84B31]">
+            <Lock className="h-6 w-6" />
+          </span>
+          <h1 className="font-editorial mt-5 text-2xl font-semibold text-[#1C1917]">
+            {t.admin.accessDeniedTitle}
+          </h1>
+          <p className="mt-2 text-sm text-[#57534E]">{t.admin.accessDeniedHint}</p>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            <Link
+              to="/auth"
+              className="rounded-full bg-[#C84B31] px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-[#A63A24]"
+            >
+              {t.nav.signIn}
+            </Link>
+            <Link
+              to="/"
+              className="rounded-full border border-[#E6DDD0] bg-[#FAF7F2] px-5 py-2.5 text-xs font-semibold text-[#1C1917] transition hover:border-[#1C1917]"
+            >
+              {t.nav.explore}
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const handleStatusChange = async (
     id: string,
@@ -185,8 +227,19 @@ export function AdminPage() {
   };
 
   const publishedCount = recipes.filter((r) => r.status === 'PUBLISHED').length;
-  const fallbackAuthorId =
-    currentUser?.id ?? availableUsers.find((u) => u.role === 'ADMIN')?.id ?? users[0]?.id ?? '';
+  const authorId = currentUser?.id ?? '';
+
+  const availableTabs: ReadonlyArray<readonly [AdminTab, string]> = isAdmin
+    ? [
+        ['dashboard', t.admin.tabDashboard],
+        ['recipes', `${t.admin.tabRecipes} (${recipes.length})`],
+        ['taxonomy', `${t.admin.tabTaxonomy} (${categories.length}/${tags.length})`],
+        ['moderation', `${t.admin.tabModeration} (${users.length})`],
+      ]
+    : [
+        ['dashboard', t.admin.tabDashboard],
+        ['recipes', `${t.admin.tabRecipes} (${recipes.length})`],
+      ];
 
   const statusBadge = (status: string) => {
     const styles: Record<string, string> = {
@@ -235,14 +288,7 @@ export function AdminPage() {
 
       {/* Navigation Tabs */}
       <div className="mt-6 flex flex-wrap gap-2">
-        {(
-          [
-            ['dashboard', t.admin.tabDashboard],
-            ['recipes', `${t.admin.tabRecipes} (${recipes.length})`],
-            ['taxonomy', `${t.admin.tabTaxonomy} (${categories.length}/${tags.length})`],
-            ['moderation', `${t.admin.tabModeration} (${users.length})`],
-          ] as const
-        ).map(([key, label]) => (
+        {availableTabs.map(([key, label]) => (
           <button
             key={key}
             type="button"
@@ -289,15 +335,17 @@ export function AdminPage() {
                   </p>
                 </div>
 
-                <div className="rounded-2xl border border-[#E6DDD0] bg-white p-5">
-                  <div className="flex items-center justify-between text-xs font-semibold text-[#78716C]">
-                    <span>{t.admin.totalUsers}</span>
-                    <Users className="h-4 w-4 text-[#C84B31]" />
+                {isAdmin && (
+                  <div className="rounded-2xl border border-[#E6DDD0] bg-white p-5">
+                    <div className="flex items-center justify-between text-xs font-semibold text-[#78716C]">
+                      <span>{t.admin.totalUsers}</span>
+                      <Users className="h-4 w-4 text-[#C84B31]" />
+                    </div>
+                    <p className="font-editorial mt-2 text-3xl font-bold text-[#1C1917]">
+                      {users.length}
+                    </p>
                   </div>
-                  <p className="font-editorial mt-2 text-3xl font-bold text-[#1C1917]">
-                    {users.length}
-                  </p>
-                </div>
+                )}
 
                 <div className="rounded-2xl border border-[#E6DDD0] bg-white p-5">
                   <div className="flex items-center justify-between text-xs font-semibold text-[#78716C]">
@@ -370,90 +418,98 @@ export function AdminPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#F2ECE1]">
-                    {recipes.map((recipe) => (
-                      <tr key={recipe.id} className="hover:bg-[#FAF7F2]/60">
-                        <td className="px-5 py-4">
-                          <p className="font-semibold text-[#1C1917]">{recipe.title}</p>
-                          <p className="text-xs text-[#78716C]">/{recipe.slug}</p>
-                        </td>
-                        <td className="px-4 py-4">{statusBadge(recipe.status)}</td>
-                        <td className="px-4 py-4 text-xs text-[#57534E]">
-                          {recipe.ingredients.length} ing · {recipe.steps.length} steps
-                        </td>
-                        <td className="px-4 py-4 text-xs font-semibold text-[#57534E]">
-                          {recipe.viewCount}
-                        </td>
-                        <td className="px-5 py-4">
-                          <div className="flex items-center justify-end gap-1.5">
-                            {recipe.status !== 'DELETED' && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingRecipe(recipe);
-                                  setEditorOpen(true);
-                                }}
-                                title={t.admin.editRecipe}
-                                className="rounded-lg border border-[#E6DDD0] p-1.5 text-[#57534E] hover:border-[#1C1917] hover:text-[#1C1917] cursor-pointer"
-                              >
-                                <Pencil className="h-3.5 w-3.5" />
-                              </button>
-                            )}
-                            {recipe.status !== 'PUBLISHED' && recipe.status !== 'DELETED' && (
-                              <button
-                                type="button"
-                                onClick={() => void handleStatusChange(recipe.id, 'publish')}
-                                title={t.admin.publish}
-                                className="rounded-lg border border-[#35684E]/40 p-1.5 text-[#35684E] hover:bg-[#E7F2EC] cursor-pointer"
-                              >
-                                <CheckCircle2 className="h-3.5 w-3.5" />
-                              </button>
-                            )}
-                            {recipe.status === 'PUBLISHED' && (
-                              <button
-                                type="button"
-                                onClick={() => void handleStatusChange(recipe.id, 'hide')}
-                                title={t.admin.hide}
-                                className="rounded-lg border border-[#E6DDD0] p-1.5 text-[#57534E] hover:bg-[#F2ECE1] cursor-pointer"
-                              >
-                                <EyeOff className="h-3.5 w-3.5" />
-                              </button>
-                            )}
-                            {recipe.status === 'DELETED' ? (
-                              <button
-                                type="button"
-                                onClick={() => void handleStatusChange(recipe.id, 'restore')}
-                                title={t.admin.restore}
-                                className="rounded-lg border border-[#35684E]/40 p-1.5 text-[#35684E] hover:bg-[#E7F2EC] cursor-pointer"
-                              >
-                                <RotateCcw className="h-3.5 w-3.5" />
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => void handleStatusChange(recipe.id, 'delete')}
-                                title={t.admin.delete}
-                                className="rounded-lg border border-red-200 p-1.5 text-red-600 hover:bg-red-50 cursor-pointer"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
+                    {recipes.map((recipe) => {
+                      const canEdit = isAdmin || recipe.authorId === currentUser?.id;
+                      return (
+                        <tr key={recipe.id} className="hover:bg-[#FAF7F2]/60">
+                          <td className="px-5 py-4">
+                            <p className="font-semibold text-[#1C1917]">{recipe.title}</p>
+                            <p className="text-xs text-[#78716C]">/{recipe.slug}</p>
+                          </td>
+                          <td className="px-4 py-4">{statusBadge(recipe.status)}</td>
+                          <td className="px-4 py-4 text-xs text-[#57534E]">
+                            {recipe.ingredients.length} ing · {recipe.steps.length} steps
+                          </td>
+                          <td className="px-4 py-4 text-xs font-semibold text-[#57534E]">
+                            {recipe.viewCount}
+                          </td>
+                          <td className="px-5 py-4">
+                            <div className="flex items-center justify-end gap-1.5">
+                              {canEdit && recipe.status !== 'DELETED' && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingRecipe(recipe);
+                                    setEditorOpen(true);
+                                  }}
+                                  title={t.admin.editRecipe}
+                                  className="rounded-lg border border-[#E6DDD0] p-1.5 text-[#57534E] hover:border-[#1C1917] hover:text-[#1C1917] cursor-pointer"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                              {canEdit &&
+                                recipe.status !== 'PUBLISHED' &&
+                                recipe.status !== 'DELETED' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleStatusChange(recipe.id, 'publish')}
+                                    title={t.admin.publish}
+                                    className="rounded-lg border border-[#35684E]/40 p-1.5 text-[#35684E] hover:bg-[#E7F2EC] cursor-pointer"
+                                  >
+                                    <CheckCircle2 className="h-3.5 w-3.5" />
+                                  </button>
+                                )}
+                              {canEdit && recipe.status === 'PUBLISHED' && (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleStatusChange(recipe.id, 'hide')}
+                                  title={t.admin.hide}
+                                  className="rounded-lg border border-[#E6DDD0] p-1.5 text-[#57534E] hover:bg-[#F2ECE1] cursor-pointer"
+                                >
+                                  <EyeOff className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                              {isAdmin &&
+                                (recipe.status === 'DELETED' ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleStatusChange(recipe.id, 'restore')}
+                                    title={t.admin.restore}
+                                    className="rounded-lg border border-[#35684E]/40 p-1.5 text-[#35684E] hover:bg-[#E7F2EC] cursor-pointer"
+                                  >
+                                    <RotateCcw className="h-3.5 w-3.5" />
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleStatusChange(recipe.id, 'delete')}
+                                    title={t.admin.delete}
+                                    className="rounded-lg border border-red-200 p-1.5 text-red-600 hover:bg-red-50 cursor-pointer"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                ))}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
             </div>
           )}
 
-          {/* TAB 3: CATEGORIES & TAGS */}
-          {tab === 'taxonomy' && (
+          {/* TAB 3: CATEGORIES & TAGS (ADMIN ONLY) */}
+          {isAdmin && tab === 'taxonomy' && (
             <div className="mt-8 grid gap-6 lg:grid-cols-2">
-              {/* Categories Card */}
               <div className="rounded-2xl border border-[#E6DDD0] bg-white p-6">
                 <h2 className="font-editorial text-xl font-semibold text-[#1C1917]">Categories</h2>
-                <form onSubmit={handleCreateCategory} className="mt-4 flex flex-col gap-2 sm:flex-row">
+                <form
+                  onSubmit={handleCreateCategory}
+                  className="mt-4 flex flex-col gap-2 sm:flex-row"
+                >
                   <input
                     type="text"
                     required
@@ -499,7 +555,6 @@ export function AdminPage() {
                 </ul>
               </div>
 
-              {/* Tags Card */}
               <div className="rounded-2xl border border-[#E6DDD0] bg-white p-6">
                 <h2 className="font-editorial text-xl font-semibold text-[#1C1917]">Tags</h2>
                 <form onSubmit={handleCreateTag} className="mt-4 flex gap-2">
@@ -543,10 +598,9 @@ export function AdminPage() {
             </div>
           )}
 
-          {/* TAB 4: USERS & REVIEWS MODERATION */}
-          {tab === 'moderation' && (
+          {/* TAB 4: USERS & REVIEWS MODERATION (ADMIN ONLY) */}
+          {isAdmin && tab === 'moderation' && (
             <div className="mt-8 grid gap-6 lg:grid-cols-2">
-              {/* Users */}
               <div className="rounded-2xl border border-[#E6DDD0] bg-white p-6">
                 <h2 className="font-editorial text-xl font-semibold text-[#1C1917]">Users</h2>
                 <ul className="mt-4 divide-y divide-[#F2ECE1]">
@@ -581,7 +635,6 @@ export function AdminPage() {
                 </ul>
               </div>
 
-              {/* Reviews Moderation */}
               <div className="rounded-2xl border border-[#E6DDD0] bg-white p-6">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="font-editorial text-xl font-semibold text-[#1C1917]">Reviews</h2>
@@ -640,7 +693,7 @@ export function AdminPage() {
       {editorOpen && (
         <RecipeEditorModal
           recipe={editingRecipe}
-          authorId={fallbackAuthorId}
+          authorId={authorId}
           categories={categories}
           tags={tags}
           onClose={() => setEditorOpen(false)}

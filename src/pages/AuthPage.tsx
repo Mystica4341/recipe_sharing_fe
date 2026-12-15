@@ -1,13 +1,19 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChefHat, Sparkles } from 'lucide-react';
-import { getErrorMessage, userApi } from '../api';
+import { getErrorMessage } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 
+const QUICK_FILL_ACCOUNTS = [
+  { label: 'Admin Chef', identifier: 'admin', role: 'ADMIN' },
+  { label: 'Bếp Trưởng Lan', identifier: 'cheflan', role: 'CHEF' },
+  { label: 'Minh Foodie', identifier: 'foodieminh', role: 'USER' },
+] as const;
+
 export function AuthPage() {
   const { t } = useLanguage();
-  const { availableUsers, selectUser, refreshUsers } = useAuth();
+  const { login, register } = useAuth();
   const navigate = useNavigate();
 
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
@@ -26,26 +32,15 @@ export function AuthPage() {
 
     try {
       if (mode === 'signin') {
-        const users = availableUsers.length > 0 ? availableUsers : await refreshUsers();
-        const needle = identifier.trim().toLowerCase();
-        const matched = users.find(
-          (u) => u.email.toLowerCase() === needle || u.username.toLowerCase() === needle,
-        );
-        if (!matched) {
-          setError('Không tìm thấy tài khoản khớp với email/username này.');
-          return;
-        }
-        selectUser(matched);
-        navigate(matched.role === 'ADMIN' ? '/admin' : '/');
+        const user = await login(identifier.trim(), password);
+        navigate(user.role === 'ADMIN' || user.role === 'CHEF' ? '/admin' : '/');
       } else {
-        const created = await userApi.create({
-          email,
-          username,
-          displayName,
-          passwordHash: `dev_hash_${password || 'secret'}`,
+        await register({
+          email: email.trim(),
+          username: username.trim(),
+          displayName: displayName.trim(),
+          password,
         });
-        await refreshUsers();
-        selectUser(created);
         navigate('/');
       }
     } catch (err) {
@@ -53,6 +48,13 @@ export function AuthPage() {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleQuickFill = (accountIdentifier: string) => {
+    setMode('signin');
+    setIdentifier(accountIdentifier);
+    setPassword('Pa$$w0rd');
+    setError(null);
   };
 
   return (
@@ -74,7 +76,7 @@ export function AuthPage() {
             <p className="mt-4 text-sm leading-relaxed text-[#D6CBBC]">{t.auth.subtitle}</p>
           </div>
 
-          <p className="text-xs text-[#A8A29E]">Hexagonal NestJS · PostgreSQL · Prisma 7</p>
+          <p className="text-xs text-[#A8A29E]">JWT Bearer · Bcrypt · Hexagonal NestJS</p>
         </div>
 
         {/* Right Form Panel */}
@@ -153,6 +155,7 @@ export function AuthPage() {
               <input
                 type="password"
                 required
+                minLength={6}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
@@ -160,7 +163,11 @@ export function AuthPage() {
               />
             </div>
 
-            {error && <p className="text-xs font-medium text-red-600">{error}</p>}
+            {error && (
+              <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+                {error}
+              </p>
+            )}
 
             <button
               type="submit"
@@ -190,33 +197,28 @@ export function AuthPage() {
             {mode === 'signin' ? t.auth.switchToSignUp : t.auth.switchToSignIn}
           </button>
 
-          {/* 1-Click Demo Accounts from PostgreSQL */}
-          {availableUsers.length > 0 && (
-            <div className="mt-7 border-t border-[#F2ECE1] pt-5">
-              <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#78716C]">
-                <Sparkles className="h-3.5 w-3.5 text-[#C84B31]" />
-                {t.auth.quickDemoTitle}
-              </p>
-              <div className="mt-3 grid gap-2 sm:grid-cols-3">
-                {availableUsers.slice(0, 3).map((u) => (
-                  <button
-                    key={u.id}
-                    type="button"
-                    onClick={() => {
-                      selectUser(u);
-                      navigate(u.role === 'ADMIN' ? '/admin' : '/');
-                    }}
-                    className="rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-2 text-left transition hover:border-[#C84B31] hover:bg-white cursor-pointer"
-                  >
-                    <p className="truncate text-xs font-semibold text-[#1C1917]">
-                      {u.displayName}
-                    </p>
-                    <p className="text-[10px] font-medium text-[#C84B31]">{u.role}</p>
-                  </button>
-                ))}
-              </div>
+          {/* Quick-Fill Test Accounts (submits via real bcrypt + JWT login) */}
+          <div className="mt-7 border-t border-[#F2ECE1] pt-5">
+            <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#78716C]">
+              <Sparkles className="h-3.5 w-3.5 text-[#C84B31]" />
+              {t.auth.quickDemoTitle}
+            </p>
+            <div className="mt-3 grid gap-2 sm:grid-cols-3">
+              {QUICK_FILL_ACCOUNTS.map((acc) => (
+                <button
+                  key={acc.identifier}
+                  type="button"
+                  onClick={() => handleQuickFill(acc.identifier)}
+                  className="rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-2 text-left transition hover:border-[#C84B31] hover:bg-white cursor-pointer"
+                >
+                  <p className="truncate text-xs font-semibold text-[#1C1917]">{acc.label}</p>
+                  <p className="text-[10px] font-medium text-[#C84B31]">
+                    @{acc.identifier} · {acc.role}
+                  </p>
+                </button>
+              ))}
             </div>
-          )}
+          </div>
         </div>
       </div>
     </div>

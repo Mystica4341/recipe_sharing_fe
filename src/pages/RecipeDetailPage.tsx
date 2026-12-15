@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Bookmark,
@@ -21,8 +21,9 @@ import { getRecipeThumbnail } from '../utils/recipeMedia';
 
 export function RecipeDetailPage() {
   const { slug } = useParams<{ slug: string }>();
+  const navigate = useNavigate();
   const { t } = useLanguage();
-  const { currentUser, availableUsers } = useAuth();
+  const { currentUser } = useAuth();
 
   const [recipe, setRecipe] = useState<Recipe | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -121,7 +122,11 @@ export function RecipeDetailPage() {
   };
 
   const handleToggleBookmark = async () => {
-    if (!currentUser || !recipe) return;
+    if (!recipe) return;
+    if (!currentUser) {
+      navigate('/auth');
+      return;
+    }
     try {
       if (bookmarked) {
         await bookmarkApi.removeByUserAndRecipe(currentUser.id, recipe.id);
@@ -163,11 +168,6 @@ export function RecipeDetailPage() {
 
   const triggerQuickPrompt = (promptText: string) => {
     setExternalPrompt({ id: Date.now(), text: promptText });
-  };
-
-  const getUserDisplayName = (userId: string) => {
-    const found = availableUsers.find((u) => u.id === userId);
-    return found ? found.displayName : 'Thành viên Bếp Nhà';
   };
 
   if (loading) {
@@ -269,9 +269,8 @@ export function RecipeDetailPage() {
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <button
               type="button"
-              disabled={!currentUser}
               onClick={() => void handleToggleBookmark()}
-              className={`inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition cursor-pointer disabled:opacity-50 ${
+              className={`inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition cursor-pointer ${
                 isBookmarked
                   ? 'bg-[#C84B31] text-white hover:bg-[#A63A24]'
                   : 'bg-[#1C1917] text-[#FAF7F2] hover:bg-[#C84B31]'
@@ -551,9 +550,15 @@ export function RecipeDetailPage() {
             </div>
           </form>
         ) : (
-          <p className="mt-4 rounded-xl bg-[#F2ECE1] px-4 py-3 text-xs text-[#57534E]">
-            {t.recipe.loginToInteract}
-          </p>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#F2ECE1] px-4 py-3 text-xs text-[#57534E]">
+            <span>{t.recipe.loginToInteract}</span>
+            <Link
+              to="/auth"
+              className="rounded-full bg-[#1C1917] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#C84B31]"
+            >
+              {t.nav.signIn}
+            </Link>
+          </div>
         )}
 
         {/* Reviews List */}
@@ -568,7 +573,7 @@ export function RecipeDetailPage() {
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-sm font-semibold text-[#1C1917]">
-                    {getUserDisplayName(rev.userId)}
+                    {rev.authorName ?? 'Thành viên Bếp Nhà'}
                   </span>
                   <div className="flex items-center gap-0.5">
                     {[1, 2, 3, 4, 5].map((s) => (
