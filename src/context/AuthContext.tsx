@@ -22,6 +22,7 @@ interface AuthContextValue {
   isAdmin: boolean;
   isChefOrAdmin: boolean;
   login: (identifier: string, password: string) => Promise<User>;
+  loginWithGoogle: (idToken: string) => Promise<User>;
   register: (payload: RegisterPayload) => Promise<User>;
   logout: () => void;
   refreshProfile: () => Promise<User | null>;
@@ -98,6 +99,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return res.user;
   }, []);
 
+  const loginWithGoogle = useCallback(async (idToken: string): Promise<User> => {
+    const res = await authApi.loginWithGoogle(idToken);
+    localStorage.setItem(TOKEN_STORAGE_KEY, res.accessToken);
+    setCurrentUser(res.user);
+    return res.user;
+  }, []);
+
   const register = useCallback(async (payload: RegisterPayload): Promise<User> => {
     const res = await authApi.register(payload);
     localStorage.setItem(TOKEN_STORAGE_KEY, res.accessToken);
@@ -121,6 +129,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isAdmin,
         isChefOrAdmin,
         login,
+        loginWithGoogle,
         register,
         logout,
         refreshProfile,

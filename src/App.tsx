@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { GoogleOAuthProvider } from '@react-oauth/google';
 import { LanguageProvider } from './context/LanguageContext';
 import { AuthProvider } from './context/AuthContext';
 import { Navbar } from './components/Navbar';
@@ -9,8 +10,10 @@ import { CookbookPage } from './pages/CookbookPage';
 import { AuthPage } from './pages/AuthPage';
 import { AdminPage } from './pages/AdminPage';
 
+const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim() || '';
+
 export function App() {
-  return (
+  const appTree = (
     <LanguageProvider>
       <AuthProvider>
         <BrowserRouter>
@@ -32,6 +35,12 @@ export function App() {
       </AuthProvider>
     </LanguageProvider>
   );
+
+  if (GOOGLE_CLIENT_ID) {
+    return <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>{appTree}</GoogleOAuthProvider>;
+  }
+
+  return appTree;
 }
 
 export default App;

@@ -7,6 +7,11 @@ export const authApi = {
     return data;
   },
 
+  async loginWithGoogle(idToken: string): Promise<AuthResponse> {
+    const { data } = await axiosClient.post<AuthResponse>('/auth/google', { idToken });
+    return data;
+  },
+
   async register(payload: {
     email: string;
     username: string;

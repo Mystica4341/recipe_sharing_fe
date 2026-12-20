@@ -7,6 +7,7 @@ import {
   recipeStepApi,
 } from '../api';
 import { useLanguage } from '../context/LanguageContext';
+import { ImageUploader } from './ImageUploader';
 import type {
   Category,
   Recipe,
@@ -340,19 +341,14 @@ export function RecipeEditorModal({
                 </div>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-semibold text-[#57534E]">
-                    Thumbnail URL (Cloudinary)
-                  </label>
-                  <input
-                    type="url"
-                    value={thumbnailUrl}
-                    onChange={(e) => setThumbnailUrl(e.target.value)}
-                    placeholder="https://..."
-                    className="mt-1 w-full rounded-xl border border-[#E6DDD0] bg-white px-3 py-2 text-sm"
-                  />
-                </div>
+              <div className="space-y-3">
+                <ImageUploader
+                  label="Thumbnail Image (Cloudinary)"
+                  folder="recipes"
+                  value={thumbnailUrl}
+                  onChange={setThumbnailUrl}
+                  placeholder="https://res.cloudinary.com/..."
+                />
                 <div>
                   <label className="block text-xs font-semibold text-[#57534E]">Video URL</label>
                   <input
@@ -509,14 +505,15 @@ export function RecipeEditorModal({
                   placeholder="Hướng dẫn bước tiếp theo (tự động đánh stepNumber)..."
                   className="w-full rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-2 text-xs"
                 />
-                <div className="flex gap-2">
-                  <input
-                    type="url"
-                    value={stepImageUrl}
-                    onChange={(e) => setStepImageUrl(e.target.value)}
-                    placeholder="Step image URL (optional)"
-                    className="flex-1 rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-2 text-xs"
-                  />
+                <ImageUploader
+                  label="Step Image (optional — Cloudinary)"
+                  folder="steps"
+                  value={stepImageUrl}
+                  onChange={setStepImageUrl}
+                  placeholder="Step image URL (optional)"
+                  compact
+                />
+                <div className="flex justify-end">
                   <button
                     type="submit"
                     className="inline-flex items-center gap-1 rounded-xl bg-[#1C1917] px-4 py-2 text-xs font-semibold text-white hover:bg-[#C84B31] cursor-pointer"

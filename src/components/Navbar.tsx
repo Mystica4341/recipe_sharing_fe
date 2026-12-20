@@ -3,6 +3,7 @@ import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
   Bell,
   Bookmark,
+  Camera,
   CheckCheck,
   ChefHat,
   ChevronDown,
@@ -15,6 +16,7 @@ import { useAuth } from '../context/AuthContext';
 import { notificationApi } from '../api';
 import type { AppNotification } from '../types/models';
 import { getUserInitials } from '../utils/recipeMedia';
+import { AvatarUploadModal } from './AvatarUploadModal';
 
 export function Navbar() {
   const { lang, toggleLang, t } = useLanguage();
@@ -25,6 +27,7 @@ export function Navbar() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [showNotifMenu, setShowNotifMenu] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [showAvatarModal, setShowAvatarModal] = useState(false);
 
   const notifRef = useRef<HTMLDivElement>(null);
   const userRef = useRef<HTMLDivElement>(null);
@@ -227,9 +230,17 @@ export function Navbar() {
                 onClick={() => setShowUserMenu((prev) => !prev)}
                 className="flex items-center gap-2 rounded-full border border-[#E6DDD0] bg-white py-1 pl-1.5 pr-3 text-xs font-medium text-[#1C1917] transition hover:border-[#1C1917] cursor-pointer"
               >
-                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#1C1917] text-[11px] font-bold text-[#FAF7F2]">
-                  {getUserInitials(currentUser.displayName)}
-                </span>
+                {currentUser.avatarUrl && !currentUser.avatarUrl.includes('res.cloudinary.com/demo/') ? (
+                  <img
+                    src={currentUser.avatarUrl}
+                    alt={currentUser.displayName}
+                    className="h-7 w-7 rounded-full object-cover"
+                  />
+                ) : (
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#1C1917] text-[11px] font-bold text-[#FAF7F2]">
+                    {getUserInitials(currentUser.displayName)}
+                  </span>
+                )}
                 <span className="hidden max-w-[110px] truncate sm:inline">
                   {currentUser.displayName}
                 </span>
@@ -278,6 +289,17 @@ export function Navbar() {
                     <button
                       type="button"
                       onClick={() => {
+                        setShowUserMenu(false);
+                        setShowAvatarModal(true);
+                      }}
+                      className="flex w-full items-center gap-2 px-4 py-2 text-xs text-[#57534E] hover:bg-[#FAF7F2] hover:text-[#1C1917] cursor-pointer"
+                    >
+                      <Camera className="h-3.5 w-3.5" />
+                      {lang === 'vi' ? 'Đổi ảnh đại diện' : 'Update Avatar'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
                         logout();
                         setShowUserMenu(false);
                         navigate('/');
@@ -301,6 +323,7 @@ export function Navbar() {
           )}
         </div>
       </div>
+      {showAvatarModal && <AvatarUploadModal onClose={() => setShowAvatarModal(false)} />}
     </header>
   );
 }

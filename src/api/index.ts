@@ -1,5 +1,6 @@
 export { axiosClient, getErrorMessage, type ApiError } from './axiosClient';
 export { authApi } from './authApi';
+export { mediaApi, type MediaFolder, type UploadedMedia } from './mediaApi';
 export { recipeApi } from './recipeApi';
 export { recipeIngredientApi } from './recipeIngredientApi';
 export { recipeStepApi } from './recipeStepApi';

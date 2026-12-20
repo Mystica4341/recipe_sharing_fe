@@ -152,4 +152,38 @@ test.describe('Recipe Sharing Platform — Live Edge E2E (Guest & JWT Auth)', ()
     await expect(page.getByText('@admin')).toBeVisible();
     await expect(page.getByText('@foodieminh')).toBeVisible();
   });
+
+  test('Auth page renders real Google Sign-In widget and Admin can upload image to Cloudinary', async ({
+    page,
+  }) => {
+    await page.goto('/auth');
+
+    // Placeholder disabled button should NOT appear when VITE_GOOGLE_CLIENT_ID is configured
+    await expect(page.getByText(/Thêm VITE_GOOGLE_CLIENT_ID/i)).toHaveCount(0);
+    await expect(page.locator('iframe[src*="accounts.google.com"]').first()).toBeVisible({
+      timeout: 10_000,
+    });
+
+    // Sign in as ADMIN and test Cloudinary upload inside RecipeEditorModal
+    await page.getByRole('button', { name: /Admin Chef/i }).click();
+    await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+    await expect(page).toHaveURL(/\/admin$/);
+
+    await page.getByRole('button', { name: 'Tạo công thức mới' }).click();
+    await expect(page.getByRole('button', { name: 'Upload Cloudinary' })).toBeVisible();
+
+    // Upload a real 1x1 PNG buffer via the hidden file input
+    const tinyPng = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+      'base64',
+    );
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'e2e-edge.png',
+      mimeType: 'image/png',
+      buffer: tinyPng,
+    });
+
+    const urlInput = page.locator('input[placeholder="https://res.cloudinary.com/..."]');
+    await expect(urlInput).toHaveValue(/^https:\/\/res\.cloudinary\.com\//, { timeout: 15_000 });
+  });
 });

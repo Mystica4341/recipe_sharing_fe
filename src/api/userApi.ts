@@ -45,6 +45,11 @@ export const userApi = {
     return data;
   },
 
+  async updateAvatar(id: string, avatarUrl: string | null): Promise<User> {
+    const { data } = await axiosClient.patch<User>(`/users/${id}/avatar`, { avatarUrl });
+    return data;
+  },
+
   async changeRole(id: string, role: UserRole): Promise<User> {
     const { data } = await axiosClient.patch<User>(`/users/${id}/role`, { role });
     return data;

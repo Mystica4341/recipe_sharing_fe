@@ -1,9 +1,12 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { GoogleLogin } from '@react-oauth/google';
 import { ChefHat, Sparkles } from 'lucide-react';
 import { getErrorMessage } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
+
+const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim() || '';
 
 const QUICK_FILL_ACCOUNTS = [
   { label: 'Admin Chef', identifier: 'admin', role: 'ADMIN' },
@@ -13,7 +16,7 @@ const QUICK_FILL_ACCOUNTS = [
 
 export function AuthPage() {
   const { t } = useLanguage();
-  const { login, register } = useAuth();
+  const { login, loginWithGoogle, register } = useAuth();
   const navigate = useNavigate();
 
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
@@ -43,6 +46,23 @@ export function AuthPage() {
         });
         navigate('/');
       }
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleGoogleSuccess = async (credential?: string) => {
+    if (!credential) {
+      setError('Không nhận được mã xác thực từ Google.');
+      return;
+    }
+    setError(null);
+    setSubmitting(true);
+    try {
+      const user = await loginWithGoogle(credential);
+      navigate(user.role === 'ADMIN' || user.role === 'CHEF' ? '/admin' : '/');
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -177,13 +197,34 @@ export function AuthPage() {
               {mode === 'signin' ? t.auth.signInBtn : t.auth.signUpBtn}
             </button>
 
-            <button
-              type="button"
-              disabled
-              className="w-full rounded-full border border-[#E6DDD0] bg-[#FAF7F2] py-2.5 text-xs font-semibold text-[#78716C] opacity-75"
-            >
-              {t.auth.googleBtn}
-            </button>
+            <div className="relative py-1">
+              <div className="absolute inset-0 flex items-center">
+                <span className="w-full border-t border-[#E6DDD0]" />
+              </div>
+              <div className="relative flex justify-center text-[11px] uppercase">
+                <span className="bg-white px-3 text-[#A8A29E]">hoặc</span>
+              </div>
+            </div>
+
+            {GOOGLE_CLIENT_ID ? (
+              <div className="flex justify-center">
+                <GoogleLogin
+                  onSuccess={(res) => void handleGoogleSuccess(res.credential)}
+                  onError={() => setError('Đăng nhập Google thất bại. Vui lòng thử lại.')}
+                  shape="pill"
+                  size="large"
+                  width="320"
+                />
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled
+                className="w-full rounded-full border border-[#E6DDD0] bg-[#FAF7F2] py-2.5 text-xs font-semibold text-[#78716C] opacity-75"
+              >
+                {t.auth.googleBtn}
+              </button>
+            )}
           </form>
 
           <button
