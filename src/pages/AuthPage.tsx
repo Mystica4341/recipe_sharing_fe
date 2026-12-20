@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { GoogleLogin } from '@react-oauth/google';
 import { ChefHat, Sparkles } from 'lucide-react';
 import { getErrorMessage } from '../api';
@@ -18,6 +18,22 @@ export function AuthPage() {
   const { t } = useLanguage();
   const { login, loginWithGoogle, register } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+
+  const resolvePostAuthTarget = (role: string): string => {
+    const rawRedirect = searchParams.get('redirect')?.trim() ?? '';
+    const isSafeInternal =
+      rawRedirect.startsWith('/') &&
+      !rawRedirect.startsWith('//') &&
+      !rawRedirect.startsWith('/auth');
+    if (isSafeInternal) {
+      if (rawRedirect.startsWith('/admin') && role !== 'ADMIN' && role !== 'CHEF') {
+        return '/';
+      }
+      return rawRedirect;
+    }
+    return role === 'ADMIN' || role === 'CHEF' ? '/admin' : '/';
+  };
 
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [identifier, setIdentifier] = useState('');
@@ -36,15 +52,15 @@ export function AuthPage() {
     try {
       if (mode === 'signin') {
         const user = await login(identifier.trim(), password);
-        navigate(user.role === 'ADMIN' || user.role === 'CHEF' ? '/admin' : '/');
+        navigate(resolvePostAuthTarget(user.role), { replace: true });
       } else {
-        await register({
+        const user = await register({
           email: email.trim(),
           username: username.trim(),
           displayName: displayName.trim(),
           password,
         });
-        navigate('/');
+        navigate(resolvePostAuthTarget(user.role), { replace: true });
       }
     } catch (err) {
       setError(getErrorMessage(err));
@@ -62,7 +78,7 @@ export function AuthPage() {
     setSubmitting(true);
     try {
       const user = await loginWithGoogle(credential);
-      navigate(user.role === 'ADMIN' || user.role === 'CHEF' ? '/admin' : '/');
+      navigate(resolvePostAuthTarget(user.role), { replace: true });
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {

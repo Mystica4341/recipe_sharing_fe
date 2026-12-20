@@ -20,6 +20,7 @@ export interface RecipeIngredient {
 export interface RecipeStep {
   id: string;
   stepNumber: number;
+  stepLabel?: string | null;
   instruction: string;
   imageUrl: string | null;
 }

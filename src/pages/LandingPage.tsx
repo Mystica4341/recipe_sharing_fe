@@ -31,7 +31,23 @@ export function LandingPage() {
   const { t } = useLanguage();
   const { currentUser } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
+  const keyword = searchParams.get('q')?.trim() ?? '';
+  const selectedCategory = searchParams.get('category')?.trim() ?? '';
   const selectedTag = searchParams.get('tag')?.trim() ?? '';
+  const rawTime = searchParams.get('time') ?? '';
+  const timeFilter: TimeFilterKey =
+    rawTime === 'under15' || rawTime === '15to30' || rawTime === '30to60' || rawTime === 'over60'
+      ? rawTime
+      : '';
+  const rawDiff = searchParams.get('difficulty') ?? '';
+  const difficulty: RecipeDifficulty | '' =
+    rawDiff === 'EASY' || rawDiff === 'MEDIUM' || rawDiff === 'HARD' ? rawDiff : '';
+  const region = searchParams.get('region')?.trim() ?? '';
+  const rawSort = searchParams.get('sort') ?? '';
+  const sortBy: 'latest' | 'mostViewed' | 'cookingTime' =
+    rawSort === 'mostViewed' || rawSort === 'cookingTime' ? rawSort : 'latest';
+  const parsedPage = Number.parseInt(searchParams.get('page') ?? '1', 10);
+  const page = Number.isNaN(parsedPage) || parsedPage < 1 ? 1 : parsedPage;
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [topRecipes, setTopRecipes] = useState<Recipe[]>([]);
@@ -44,27 +60,40 @@ export function LandingPage() {
   });
   const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(new Set());
 
-  // Filters
-  const [searchInput, setSearchInput] = useState('');
-  const [keyword, setKeyword] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('');
-  const [timeFilter, setTimeFilter] = useState<TimeFilterKey>('');
-  const [difficulty, setDifficulty] = useState<RecipeDifficulty | ''>('');
-  const [region, setRegion] = useState('');
-  const [sortBy, setSortBy] = useState<'latest' | 'mostViewed' | 'cookingTime'>('latest');
-  const [page, setPage] = useState(1);
+  // Local draft for typing in the search bar (null => mirrors URL ?q=)
+  const [searchDraft, setSearchDraft] = useState<string | null>(null);
+  const searchInput = searchDraft ?? keyword;
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Debounce keyword input
+  const updateParams = useCallback(
+    (updates: Record<string, string | null>, options?: { replace?: boolean }) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          for (const [key, value] of Object.entries(updates)) {
+            if (!value) next.delete(key);
+            else next.set(key, value);
+          }
+          return next;
+        },
+        options,
+      );
+    },
+    [setSearchParams],
+  );
+
+  // Debounce typed keyword into URL ?q= (replace history so Back doesn't step per keystroke)
   useEffect(() => {
+    if (searchDraft === null) return;
     const timer = setTimeout(() => {
-      setKeyword(searchInput.trim());
-      setPage(1);
+      const trimmed = searchDraft.trim();
+      updateParams({ q: trimmed || null, page: null }, { replace: true });
+      setSearchDraft(null);
     }, 320);
     return () => clearTimeout(timer);
-  }, [searchInput]);
+  }, [searchDraft, updateParams]);
 
   // Load categories & top viewed once
   useEffect(() => {
@@ -189,26 +218,12 @@ export function LandingPage() {
   };
 
   const resetFilters = () => {
-    setSearchInput('');
-    setKeyword('');
-    setSelectedCategory('');
-    if (selectedTag) {
-      const next = new URLSearchParams(searchParams);
-      next.delete('tag');
-      setSearchParams(next);
-    }
-    setTimeFilter('');
-    setDifficulty('');
-    setRegion('');
-    setSortBy('latest');
-    setPage(1);
+    setSearchDraft(null);
+    setSearchParams(new URLSearchParams());
   };
 
   const clearTag = () => {
-    const next = new URLSearchParams(searchParams);
-    next.delete('tag');
-    setSearchParams(next);
-    setPage(1);
+    updateParams({ tag: null, page: null });
   };
 
   const hasActiveFilters = Boolean(
@@ -242,8 +257,9 @@ export function LandingPage() {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              setKeyword(searchInput.trim());
-              setPage(1);
+              const trimmed = searchInput.trim();
+              setSearchDraft(null);
+              updateParams({ q: trimmed || null, page: null });
             }}
             className="mt-7 flex max-w-xl items-center rounded-full border border-[#D9CEBE] bg-white p-1.5 shadow-xs focus-within:border-[#C84B31]"
           >
@@ -251,10 +267,23 @@ export function LandingPage() {
             <input
               type="text"
               value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
+              onChange={(e) => setSearchDraft(e.target.value)}
               placeholder={t.home.searchPlaceholder}
               className="w-full bg-transparent px-3 py-2 text-sm text-[#1C1917] placeholder:text-[#A8A29E] focus:outline-none"
             />
+            {searchInput && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchDraft(null);
+                  updateParams({ q: null, page: null });
+                }}
+                aria-label="Clear search"
+                className="mr-1.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[#78716C] transition hover:bg-[#F2ECE1] hover:text-[#1C1917] cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
             <button
               type="submit"
               className="shrink-0 rounded-full bg-[#C84B31] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#A63A24] cursor-pointer"
@@ -314,8 +343,7 @@ export function LandingPage() {
           <button
             type="button"
             onClick={() => {
-              setSelectedCategory('');
-              setPage(1);
+              updateParams({ category: null, page: null });
             }}
             className={`rounded-full px-4 py-1.5 text-xs font-semibold transition cursor-pointer ${
               selectedCategory === ''
@@ -330,8 +358,10 @@ export function LandingPage() {
               key={cat.id}
               type="button"
               onClick={() => {
-                setSelectedCategory(cat.slug === selectedCategory ? '' : cat.slug);
-                setPage(1);
+                updateParams({
+                  category: cat.slug === selectedCategory ? null : cat.slug,
+                  page: null,
+                });
               }}
               className={`rounded-full px-4 py-1.5 text-xs font-semibold transition cursor-pointer ${
                 selectedCategory === cat.slug
@@ -354,8 +384,7 @@ export function LandingPage() {
             aria-label={t.home.filterTime}
             value={timeFilter}
             onChange={(e) => {
-              setTimeFilter(e.target.value as TimeFilterKey);
-              setPage(1);
+              updateParams({ time: e.target.value || null, page: null });
             }}
             className="rounded-xl border border-[#E6DDD0] bg-white px-3 py-1.5 text-xs font-medium text-[#1C1917] focus:border-[#C84B31] focus:outline-none"
           >
@@ -370,8 +399,7 @@ export function LandingPage() {
             aria-label={t.home.filterDifficulty}
             value={difficulty}
             onChange={(e) => {
-              setDifficulty(e.target.value as RecipeDifficulty | '');
-              setPage(1);
+              updateParams({ difficulty: e.target.value || null, page: null });
             }}
             className="rounded-xl border border-[#E6DDD0] bg-white px-3 py-1.5 text-xs font-medium text-[#1C1917] focus:border-[#C84B31] focus:outline-none"
           >
@@ -385,8 +413,7 @@ export function LandingPage() {
             aria-label={t.home.filterRegion}
             value={region}
             onChange={(e) => {
-              setRegion(e.target.value);
-              setPage(1);
+              updateParams({ region: e.target.value || null, page: null });
             }}
             className="rounded-xl border border-[#E6DDD0] bg-white px-3 py-1.5 text-xs font-medium text-[#1C1917] focus:border-[#C84B31] focus:outline-none"
           >
@@ -402,8 +429,8 @@ export function LandingPage() {
             aria-label={t.home.sortBy}
             value={sortBy}
             onChange={(e) => {
-              setSortBy(e.target.value as 'latest' | 'mostViewed' | 'cookingTime');
-              setPage(1);
+              const nextSort = e.target.value;
+              updateParams({ sort: nextSort === 'latest' ? null : nextSort, page: null });
             }}
             className="rounded-xl border border-[#E6DDD0] bg-white px-3 py-1.5 text-xs font-medium text-[#1C1917] focus:border-[#C84B31] focus:outline-none"
           >
@@ -479,21 +506,7 @@ export function LandingPage() {
               {t.home.emptyTitle}
             </h3>
             <p className="mt-2 text-sm text-[#78716C]">{t.home.emptyHint}</p>
-            {selectedTag && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-[#C84B31] px-3 py-1 text-xs font-semibold text-white">
-              #{selectedTag}
-              <button
-                type="button"
-                onClick={clearTag}
-                aria-label="Clear tag filter"
-                className="rounded-full p-0.5 hover:bg-white/20 cursor-pointer"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </span>
-          )}
-
-          {hasActiveFilters && (
+            {hasActiveFilters && (
               <button
                 type="button"
                 onClick={resetFilters}
@@ -522,7 +535,10 @@ export function LandingPage() {
                 <button
                   type="button"
                   disabled={page <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  onClick={() => {
+                    const prevPage = Math.max(1, page - 1);
+                    updateParams({ page: prevPage <= 1 ? null : String(prevPage) });
+                  }}
                   className="rounded-full border border-[#E6DDD0] bg-white px-4 py-2 text-xs font-semibold text-[#1C1917] disabled:opacity-40 hover:border-[#1C1917] cursor-pointer"
                 >
                   {t.home.prevPage}
@@ -533,7 +549,10 @@ export function LandingPage() {
                 <button
                   type="button"
                   disabled={page >= feed.totalPages}
-                  onClick={() => setPage((p) => Math.min(feed.totalPages, p + 1))}
+                  onClick={() => {
+                    const nextPage = Math.min(feed.totalPages, page + 1);
+                    updateParams({ page: String(nextPage) });
+                  }}
                   className="rounded-full border border-[#E6DDD0] bg-white px-4 py-2 text-xs font-semibold text-[#1C1917] disabled:opacity-40 hover:border-[#1C1917] cursor-pointer"
                 >
                   {t.home.nextPage}

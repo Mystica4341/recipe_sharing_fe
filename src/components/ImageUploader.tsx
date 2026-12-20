@@ -79,7 +79,7 @@ export function ImageUploader({
 
       {/* Preview + Manual URL fallback */}
       <div className={`flex items-center gap-3 ${compact ? '' : 'flex-col sm:flex-row'}`}>
-        {value ? (
+        {value && !value.includes('res.cloudinary.com/demo/') ? (
           <div className="relative shrink-0 overflow-hidden rounded-xl border border-[#E6DDD0] bg-[#F2ECE1]">
             <img
               src={value}

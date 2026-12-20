@@ -21,6 +21,7 @@ import {
   userApi,
 } from '../api';
 import { AvatarUploadModal } from '../components/AvatarUploadModal';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import type { Recipe, Review } from '../types/models';
@@ -29,11 +30,13 @@ import { getUserInitials } from '../utils/recipeMedia';
 type ProfileTab = 'info' | 'security' | 'reviews';
 
 export function ProfilePage() {
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
   const { currentUser, loadingAuth, refreshProfile } = useAuth();
 
   const [tab, setTab] = useState<ProfileTab>('info');
   const [showAvatarModal, setShowAvatarModal] = useState(false);
+  const [pendingDeleteReviewId, setPendingDeleteReviewId] = useState<string | null>(null);
+  const [deletingReview, setDeletingReview] = useState(false);
 
   // Profile info form (null means unmodified -> falls back to currentUser value)
   const [displayNameDraft, setDisplayNameDraft] = useState<string | null>(null);
@@ -106,7 +109,7 @@ export function ProfilePage() {
           </h1>
           <p className="mt-2 text-sm text-[#57534E]">{t.profile.loginRequired}</p>
           <Link
-            to="/auth"
+            to="/auth?redirect=%2Fprofile"
             className="mt-6 inline-block rounded-full bg-[#C84B31] px-6 py-2.5 text-xs font-semibold text-white transition hover:bg-[#A63A24]"
           >
             {t.nav.signIn}
@@ -470,7 +473,7 @@ export function ProfilePage() {
                         </div>
                         <button
                           type="button"
-                          onClick={() => void handleDeleteReview(rev.id)}
+                          onClick={() => setPendingDeleteReviewId(rev.id)}
                           title={t.recipe.deleteReview}
                           className="rounded-lg p-1.5 text-[#A8A29E] transition hover:bg-red-50 hover:text-red-600 cursor-pointer"
                         >
@@ -487,6 +490,29 @@ export function ProfilePage() {
       </div>
 
       {showAvatarModal && <AvatarUploadModal onClose={() => setShowAvatarModal(false)} />}
+
+      <ConfirmDialog
+        open={pendingDeleteReviewId !== null}
+        title={lang === 'vi' ? 'Xóa đánh giá?' : 'Delete review?'}
+        message={
+          lang === 'vi'
+            ? 'Bạn có chắc muốn xóa đánh giá này không? Hành động này không thể hoàn tác.'
+            : 'Are you sure you want to delete this review? This action cannot be undone.'
+        }
+        confirmLabel={t.recipe.deleteReview}
+        busy={deletingReview}
+        onConfirm={async () => {
+          if (!pendingDeleteReviewId) return;
+          setDeletingReview(true);
+          try {
+            await handleDeleteReview(pendingDeleteReviewId);
+            setPendingDeleteReviewId(null);
+          } finally {
+            setDeletingReview(false);
+          }
+        }}
+        onCancel={() => setPendingDeleteReviewId(null)}
+      />
     </div>
   );
 }

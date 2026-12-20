@@ -1,5 +1,15 @@
 import { useState } from 'react';
-import { ArrowDown, ArrowUp, Check, Pencil, Plus, Trash2, X } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  CornerDownRight,
+  Pencil,
+  Plus,
+  Save,
+  Trash2,
+  X,
+} from 'lucide-react';
 import {
   getErrorMessage,
   recipeApi,
@@ -8,6 +18,7 @@ import {
 } from '../api';
 import { useLanguage } from '../context/LanguageContext';
 import { ImageUploader } from './ImageUploader';
+import { UnitSelect } from './UnitSelect';
 import type {
   Category,
   Recipe,
@@ -24,6 +35,44 @@ interface RecipeEditorModalProps {
   tags: Tag[];
   onClose: () => void;
   onSaved: () => void;
+  onCreated?: (recipe: Recipe) => void;
+}
+
+function getDisplayLabel(step: RecipeStep): string {
+  return step.stepLabel?.trim() || String(step.stepNumber);
+}
+
+function isSubStep(step: RecipeStep): boolean {
+  return Boolean(step.stepLabel?.includes('.'));
+}
+
+function getBaseGroupNumber(step: RecipeStep): string {
+  const label = getDisplayLabel(step);
+  return label.split('.')[0] || String(step.stepNumber);
+}
+
+function suggestNextSubStepLabel(steps: RecipeStep[], parentStep: RecipeStep): string {
+  const base = getBaseGroupNumber(parentStep);
+  const siblings = steps
+    .map((s) => s.stepLabel?.trim() ?? '')
+    .filter((lbl) => lbl.startsWith(`${base}.`));
+
+  if (siblings.length === 0) {
+    return `${base}.1`;
+  }
+
+  // If siblings use letters (3.a, 3.b), suggest next letter; otherwise next integer (3.1, 3.2)
+  const lastSuffix = siblings[siblings.length - 1].slice(base.length + 1);
+  if (/^[a-z]$/i.test(lastSuffix)) {
+    const nextChar = String.fromCharCode(lastSuffix.charCodeAt(0) + 1);
+    return `${base}.${nextChar}`;
+  }
+
+  const maxNum = siblings.reduce((max, lbl) => {
+    const n = Number.parseInt(lbl.slice(base.length + 1), 10);
+    return Number.isNaN(n) ? max : Math.max(max, n);
+  }, 0);
+  return `${base}.${maxNum + 1}`;
 }
 
 export function RecipeEditorModal({
@@ -33,8 +82,9 @@ export function RecipeEditorModal({
   tags,
   onClose,
   onSaved,
+  onCreated,
 }: RecipeEditorModalProps) {
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
   const [activeTab, setActiveTab] = useState<'meta' | 'ingredients' | 'steps'>('meta');
   const [currentRecipe, setCurrentRecipe] = useState<Recipe | null>(recipe);
 
@@ -56,10 +106,12 @@ export function RecipeEditorModal({
 
   // New ingredient inputs
   const [ingName, setIngName] = useState('');
-  const [ingAmount, setIngAmount] = useState('100');
+  const [ingAmount, setIngAmount] = useState('1');
   const [ingUnit, setIngUnit] = useState('g');
 
   // New step inputs
+  const [stepLabelInput, setStepLabelInput] = useState('');
+  const [insertAfterStepId, setInsertAfterStepId] = useState<string | null>(null);
   const [stepInstruction, setStepInstruction] = useState('');
   const [stepImageUrl, setStepImageUrl] = useState('');
 
@@ -71,6 +123,7 @@ export function RecipeEditorModal({
 
   // Inline edit step state
   const [editingStepId, setEditingStepId] = useState<string | null>(null);
+  const [editStepLabel, setEditStepLabel] = useState('');
   const [editStepInstruction, setEditStepInstruction] = useState('');
   const [editStepImageUrl, setEditStepImageUrl] = useState('');
 
@@ -82,16 +135,48 @@ export function RecipeEditorModal({
     setter(list.includes(value) ? list.filter((i) => i !== value) : [...list, value]);
   };
 
-  const handleSaveMeta = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const persistMetadata = async (closeAfterSave = false) => {
+    if (!title.trim() || !description.trim()) {
+      setActiveTab('meta');
+      setError(
+        lang === 'vi'
+          ? 'Vui lòng nhập đầy đủ Tên món ăn và Mô tả ở tab Thông tin chung.'
+          : 'Please enter both Recipe Title and Description in General Info.',
+      );
+      return;
+    }
+
     setSaving(true);
     setError(null);
     setNotice(null);
     try {
       if (currentRecipe) {
+        // If user has an open inline ingredient or step edit, commit it too
+        if (editingIngId && editIngName.trim()) {
+          const updatedIng = await recipeIngredientApi.update(currentRecipe.id, editingIngId, {
+            name: editIngName.trim(),
+            amount: Number(editIngAmount),
+            unit: editIngUnit.trim(),
+          });
+          setIngredients((prev) =>
+            prev.map((item) => (item.id === editingIngId ? updatedIng : item)),
+          );
+          setEditingIngId(null);
+        }
+
+        if (editingStepId && editStepInstruction.trim()) {
+          const updatedStep = await recipeStepApi.update(currentRecipe.id, editingStepId, {
+            stepLabel: editStepLabel.trim() || null,
+            instruction: editStepInstruction.trim(),
+            imageUrl: editStepImageUrl.trim() || null,
+          });
+          setSteps((prev) => prev.map((s) => (s.id === editingStepId ? updatedStep : s)));
+          setEditingStepId(null);
+        }
+
         const updated = await recipeApi.update(currentRecipe.id, {
-          title,
-          description,
+          title: title.trim(),
+          description: description.trim(),
           thumbnailUrl: thumbnailUrl.trim() || null,
           videoUrl: videoUrl.trim() || null,
           cookingTimeMinutes: Number(cookingTimeMinutes),
@@ -102,11 +187,16 @@ export function RecipeEditorModal({
           tags: selectedTags,
         });
         setCurrentRecipe(updated);
-        setNotice('Saved recipe metadata!');
+        onSaved();
+        if (closeAfterSave) {
+          onClose();
+        } else {
+          setNotice(lang === 'vi' ? 'Đã lưu toàn bộ thay đổi!' : 'All changes saved!');
+        }
       } else {
         const created = await recipeApi.create({
-          title,
-          description,
+          title: title.trim(),
+          description: description.trim(),
           thumbnailUrl: thumbnailUrl.trim() || null,
           videoUrl: videoUrl.trim() || null,
           cookingTimeMinutes: Number(cookingTimeMinutes),
@@ -120,10 +210,18 @@ export function RecipeEditorModal({
         setCurrentRecipe(created);
         setIngredients(created.ingredients);
         setSteps(created.steps);
-        setNotice('Recipe draft created! Now add ingredients & steps.');
+        onSaved();
+        if (onCreated) {
+          onCreated(created);
+          return;
+        }
+        setNotice(
+          lang === 'vi'
+            ? 'Đã tạo bản nháp công thức! Hãy thêm nguyên liệu và các bước nấu.'
+            : 'Recipe draft created! Now add ingredients & steps.',
+        );
         setActiveTab('ingredients');
       }
-      onSaved();
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -143,7 +241,7 @@ export function RecipeEditorModal({
       });
       setIngredients((prev) => [...prev, added]);
       setIngName('');
-      setIngAmount('100');
+      setIngAmount('1');
       onSaved();
     } catch (err) {
       setError(getErrorMessage(err));
@@ -168,10 +266,60 @@ export function RecipeEditorModal({
       const updated = await recipeIngredientApi.update(currentRecipe.id, id, {
         name: editIngName.trim(),
         amount: Number(editIngAmount),
-        unit: editIngUnit.trim(),
+        unit: editIngUnit.trim() || 'g',
       });
       setIngredients((prev) => prev.map((item) => (item.id === id ? updated : item)));
       setEditingIngId(null);
+      onSaved();
+    } catch (err) {
+      setError(getErrorMessage(err));
+    }
+  };
+
+  const handlePrepareSubStep = (parentStep: RecipeStep) => {
+    const suggested = suggestNextSubStepLabel(steps, parentStep);
+    setStepLabelInput(suggested);
+
+    // Find the last step belonging to the same parent group so the new sub-step inserts right below it
+    const base = getBaseGroupNumber(parentStep);
+    let lastGroupStepId = parentStep.id;
+    for (const s of steps) {
+      if (s.id === parentStep.id || (s.stepLabel && s.stepLabel.startsWith(`${base}.`))) {
+        lastGroupStepId = s.id;
+      }
+    }
+    setInsertAfterStepId(lastGroupStepId);
+    setNotice(null);
+  };
+
+  const handleAddStep = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentRecipe || !stepInstruction.trim()) return;
+    setError(null);
+    try {
+      const added = await recipeStepApi.add(currentRecipe.id, {
+        stepLabel: stepLabelInput.trim() || null,
+        instruction: stepInstruction.trim(),
+        imageUrl: stepImageUrl.trim() || null,
+      });
+
+      let nextSteps = [...steps, added].sort((a, b) => a.stepNumber - b.stepNumber);
+
+      // If adding a sub-step right beneath a specific parent step, reorder it into position cleanly
+      if (insertAfterStepId) {
+        const anchorIndex = steps.findIndex((s) => s.id === insertAfterStepId);
+        if (anchorIndex !== -1 && anchorIndex < steps.length - 1) {
+          const orderedIds = steps.map((s) => s.id);
+          orderedIds.splice(anchorIndex + 1, 0, added.id);
+          nextSteps = await recipeStepApi.reorder(currentRecipe.id, orderedIds);
+        }
+      }
+
+      setSteps(nextSteps);
+      setStepLabelInput('');
+      setInsertAfterStepId(null);
+      setStepInstruction('');
+      setStepImageUrl('');
       onSaved();
     } catch (err) {
       setError(getErrorMessage(err));
@@ -183,29 +331,12 @@ export function RecipeEditorModal({
     setError(null);
     try {
       const updated = await recipeStepApi.update(currentRecipe.id, id, {
+        stepLabel: editStepLabel.trim() || null,
         instruction: editStepInstruction.trim(),
         imageUrl: editStepImageUrl.trim() || null,
       });
       setSteps((prev) => prev.map((s) => (s.id === id ? updated : s)));
       setEditingStepId(null);
-      onSaved();
-    } catch (err) {
-      setError(getErrorMessage(err));
-    }
-  };
-
-  const handleAddStep = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!currentRecipe || !stepInstruction.trim()) return;
-    setError(null);
-    try {
-      const added = await recipeStepApi.add(currentRecipe.id, {
-        instruction: stepInstruction.trim(),
-        imageUrl: stepImageUrl.trim() || null,
-      });
-      setSteps((prev) => [...prev, added].sort((a, b) => a.stepNumber - b.stepNumber));
-      setStepInstruction('');
-      setStepImageUrl('');
       onSaved();
     } catch (err) {
       setError(getErrorMessage(err));
@@ -245,19 +376,18 @@ export function RecipeEditorModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1917]/55 p-4 backdrop-blur-xs">
       <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-[#E6DDD0] bg-[#FAF7F2] shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[#E6DDD0] bg-white px-6 py-4">
-          <div>
-            <h2 className="font-editorial text-xl font-semibold text-[#1C1917]">
-              {currentRecipe ? `${t.admin.editRecipe}: ${currentRecipe.title}` : t.admin.newRecipeBtn}
-            </h2>
-          </div>
+          <h2 className="font-editorial text-2xl font-semibold text-[#1C1917]">
+            {currentRecipe ? `${t.admin.editRecipe}: ${currentRecipe.title}` : t.admin.newRecipeBtn}
+          </h2>
           <button
             type="button"
             onClick={onClose}
             className="rounded-full p-1.5 text-[#78716C] hover:bg-[#F2ECE1] hover:text-[#1C1917] cursor-pointer"
+            aria-label={t.admin.close}
           >
             <X className="h-5 w-5" />
           </button>
@@ -302,7 +432,7 @@ export function RecipeEditorModal({
           </button>
         </div>
 
-        {/* Body */}
+        {/* Scrollable Body */}
         <div className="flex-1 overflow-y-auto p-6">
           {error && (
             <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-700">
@@ -316,9 +446,18 @@ export function RecipeEditorModal({
           )}
 
           {activeTab === 'meta' && (
-            <form onSubmit={handleSaveMeta} className="space-y-4">
+            <form
+              id="recipe-meta-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void persistMetadata(false);
+              }}
+              className="space-y-4"
+            >
               <div>
-                <label className="block text-xs font-semibold text-[#57534E]">Title *</label>
+                <label className="block text-xs font-semibold text-[#57534E]">
+                  {lang === 'vi' ? 'Tên món ăn *' : 'Title *'}
+                </label>
                 <input
                   type="text"
                   required
@@ -329,7 +468,9 @@ export function RecipeEditorModal({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#57534E]">Description *</label>
+                <label className="block text-xs font-semibold text-[#57534E]">
+                  {lang === 'vi' ? 'Mô tả ngắn *' : 'Description *'}
+                </label>
                 <textarea
                   rows={3}
                   required
@@ -341,7 +482,9 @@ export function RecipeEditorModal({
 
               <div className="grid gap-3 sm:grid-cols-4">
                 <div>
-                  <label className="block text-xs font-semibold text-[#57534E]">Time (mins)</label>
+                  <label className="block text-xs font-semibold text-[#57534E]">
+                    {lang === 'vi' ? 'Thời gian (phút)' : 'Time (mins)'}
+                  </label>
                   <input
                     type="number"
                     min={0}
@@ -352,7 +495,9 @@ export function RecipeEditorModal({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#57534E]">Servings</label>
+                  <label className="block text-xs font-semibold text-[#57534E]">
+                    {lang === 'vi' ? 'Khẩu phần' : 'Servings'}
+                  </label>
                   <input
                     type="number"
                     min={1}
@@ -363,19 +508,23 @@ export function RecipeEditorModal({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#57534E]">Difficulty</label>
+                  <label className="block text-xs font-semibold text-[#57534E]">
+                    {lang === 'vi' ? 'Độ khó' : 'Difficulty'}
+                  </label>
                   <select
                     value={difficulty}
                     onChange={(e) => setDifficulty(e.target.value as RecipeDifficulty)}
                     className="mt-1 w-full rounded-xl border border-[#E6DDD0] bg-white px-3 py-2 text-sm"
                   >
-                    <option value="EASY">EASY</option>
-                    <option value="MEDIUM">MEDIUM</option>
-                    <option value="HARD">HARD</option>
+                    <option value="EASY">{t.difficulty.EASY}</option>
+                    <option value="MEDIUM">{t.difficulty.MEDIUM}</option>
+                    <option value="HARD">{t.difficulty.HARD}</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#57534E]">Region</label>
+                  <label className="block text-xs font-semibold text-[#57534E]">
+                    {lang === 'vi' ? 'Vùng miền' : 'Region'}
+                  </label>
                   <input
                     type="text"
                     value={region}
@@ -387,7 +536,7 @@ export function RecipeEditorModal({
 
               <div className="space-y-3">
                 <ImageUploader
-                  label="Thumbnail Image (Cloudinary)"
+                  label={lang === 'vi' ? 'Ảnh bìa món ăn (Cloudinary)' : 'Thumbnail Image (Cloudinary)'}
                   folder="recipes"
                   value={thumbnailUrl}
                   onChange={setThumbnailUrl}
@@ -452,16 +601,6 @@ export function RecipeEditorModal({
                   })}
                 </div>
               </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="rounded-full bg-[#C84B31] px-6 py-2.5 text-xs font-semibold text-white hover:bg-[#A63A24] disabled:opacity-50 cursor-pointer"
-                >
-                  {currentRecipe ? t.admin.saveMetadata : t.admin.createRecipe}
-                </button>
-              </div>
             </form>
           )}
 
@@ -469,7 +608,7 @@ export function RecipeEditorModal({
             <div className="space-y-5">
               <form
                 onSubmit={handleAddIngredient}
-                className="grid gap-2.5 rounded-2xl border border-[#E6DDD0] bg-white p-4 sm:grid-cols-12"
+                className="grid items-start gap-2.5 rounded-2xl border border-[#E6DDD0] bg-white p-4 sm:grid-cols-12"
               >
                 <input
                   type="text"
@@ -477,7 +616,7 @@ export function RecipeEditorModal({
                   value={ingName}
                   onChange={(e) => setIngName(e.target.value)}
                   placeholder="Tên nguyên liệu"
-                  className="rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-2 text-xs sm:col-span-5"
+                  className="rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-2 text-xs sm:col-span-4"
                 />
                 <input
                   type="number"
@@ -489,14 +628,7 @@ export function RecipeEditorModal({
                   placeholder="SL"
                   className="rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-2 text-xs sm:col-span-2"
                 />
-                <input
-                  type="text"
-                  required
-                  value={ingUnit}
-                  onChange={(e) => setIngUnit(e.target.value)}
-                  placeholder="Đơn vị"
-                  className="rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-2 text-xs sm:col-span-2"
-                />
+                <UnitSelect value={ingUnit} onChange={setIngUnit} className="sm:col-span-3" />
                 <button
                   type="submit"
                   className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#1C1917] px-3 py-2 text-xs font-semibold text-white hover:bg-[#C84B31] sm:col-span-3 cursor-pointer"
@@ -508,17 +640,19 @@ export function RecipeEditorModal({
 
               <ul className="divide-y divide-[#F2ECE1] rounded-2xl border border-[#E6DDD0] bg-white">
                 {ingredients.length === 0 ? (
-                  <li className="p-6 text-center text-xs text-[#78716C]">No ingredients yet.</li>
+                  <li className="p-6 text-center text-xs text-[#78716C]">
+                    {lang === 'vi' ? 'Chưa có nguyên liệu nào.' : 'No ingredients yet.'}
+                  </li>
                 ) : (
                   ingredients.map((item) => (
                     <li key={item.id} className="px-4 py-3 text-sm">
                       {editingIngId === item.id ? (
-                        <div className="grid gap-2 sm:grid-cols-12">
+                        <div className="grid items-start gap-2 sm:grid-cols-12">
                           <input
                             type="text"
                             value={editIngName}
                             onChange={(e) => setEditIngName(e.target.value)}
-                            className="rounded-lg border border-[#E6DDD0] bg-[#FAF7F2] px-2.5 py-1.5 text-xs sm:col-span-5"
+                            className="rounded-lg border border-[#E6DDD0] bg-[#FAF7F2] px-2.5 py-2 text-xs sm:col-span-4"
                           />
                           <input
                             type="number"
@@ -526,15 +660,14 @@ export function RecipeEditorModal({
                             step="any"
                             value={editIngAmount}
                             onChange={(e) => setEditIngAmount(e.target.value)}
-                            className="rounded-lg border border-[#E6DDD0] bg-[#FAF7F2] px-2.5 py-1.5 text-xs sm:col-span-2"
+                            className="rounded-lg border border-[#E6DDD0] bg-[#FAF7F2] px-2.5 py-2 text-xs sm:col-span-2"
                           />
-                          <input
-                            type="text"
+                          <UnitSelect
                             value={editIngUnit}
-                            onChange={(e) => setEditIngUnit(e.target.value)}
-                            className="rounded-lg border border-[#E6DDD0] bg-[#FAF7F2] px-2.5 py-1.5 text-xs sm:col-span-2"
+                            onChange={setEditIngUnit}
+                            className="sm:col-span-4"
                           />
-                          <div className="flex items-center justify-end gap-1 sm:col-span-3">
+                          <div className="flex items-center justify-end gap-1 pt-0.5 sm:col-span-2">
                             <button
                               type="button"
                               onClick={() => void handleSaveEditIngredient(item.id)}
@@ -595,24 +728,64 @@ export function RecipeEditorModal({
             <div className="space-y-5">
               <form
                 onSubmit={handleAddStep}
-                className="space-y-2.5 rounded-2xl border border-[#E6DDD0] bg-white p-4"
+                className="space-y-3 rounded-2xl border border-[#E6DDD0] bg-white p-4"
               >
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="w-44">
+                    <label className="block text-[11px] font-semibold text-[#57534E]">
+                      {lang === 'vi' ? 'Ký hiệu bước (tùy chọn)' : 'Step label (optional)'}
+                    </label>
+                    <input
+                      type="text"
+                      value={stepLabelInput}
+                      onChange={(e) => setStepLabelInput(e.target.value)}
+                      placeholder="3.1, 3.2, 3.a..."
+                      className="mt-1 w-full rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-1.5 text-xs focus:border-[#C84B31] focus:bg-white focus:outline-none"
+                    />
+                  </div>
+
+                  {insertAfterStepId && (
+                    <div className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-[#F8EBDF] px-3 py-1 text-[11px] font-semibold text-[#C84B31]">
+                      <CornerDownRight className="h-3 w-3" />
+                      {lang === 'vi'
+                        ? `Đang thêm bước nhỏ (${stepLabelInput})`
+                        : `Adding sub-step (${stepLabelInput})`}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setInsertAfterStepId(null);
+                          setStepLabelInput('');
+                        }}
+                        className="ml-1 rounded-full hover:bg-white/60 cursor-pointer"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+
                 <textarea
                   rows={2}
                   required
                   value={stepInstruction}
                   onChange={(e) => setStepInstruction(e.target.value)}
                   placeholder="Nhập hướng dẫn cho bước nấu..."
-                  className="w-full rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-2 text-xs"
+                  className="w-full rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-2 text-xs focus:border-[#C84B31] focus:bg-white focus:outline-none"
                 />
+
                 <ImageUploader
-                  label="Step Image (optional — Cloudinary)"
+                  label={
+                    lang === 'vi'
+                      ? 'Ảnh minh họa bước nấu (không bắt buộc)'
+                      : 'Step Image (optional — Cloudinary)'
+                  }
                   folder="steps"
                   value={stepImageUrl}
                   onChange={setStepImageUrl}
                   placeholder="Đường dẫn ảnh minh họa (không bắt buộc)"
                   compact
                 />
+
                 <div className="flex justify-end">
                   <button
                     type="submit"
@@ -625,109 +798,186 @@ export function RecipeEditorModal({
               </form>
 
               <ol className="space-y-2.5">
-                {steps.map((step, index) => (
-                  <li
-                    key={step.id}
-                    className="rounded-2xl border border-[#E6DDD0] bg-white p-4"
-                  >
-                    {editingStepId === step.id ? (
-                      <div className="space-y-2.5">
-                        <textarea
-                          rows={2}
-                          value={editStepInstruction}
-                          onChange={(e) => setEditStepInstruction(e.target.value)}
-                          className="w-full rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-2 text-xs"
-                        />
-                        <ImageUploader
-                          label="Step Image (Cloudinary)"
-                          folder="steps"
-                          value={editStepImageUrl}
-                          onChange={setEditStepImageUrl}
-                          compact
-                        />
-                        <div className="flex justify-end gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setEditingStepId(null)}
-                            className="rounded-full border border-[#E6DDD0] px-3 py-1 text-xs font-semibold text-[#57534E] cursor-pointer"
-                          >
-                            Cancel
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void handleSaveEditStep(step.id)}
-                            className="rounded-full bg-[#35684E] px-4 py-1 text-xs font-semibold text-white cursor-pointer"
-                          >
-                            Save Step
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-start gap-3">
-                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#F2ECE1] text-xs font-bold text-[#1C1917]">
-                            {step.stepNumber}
-                          </span>
-                          <div>
-                            <p className="text-xs leading-relaxed text-[#1C1917]">
-                              {step.instruction}
-                            </p>
-                            {step.imageUrl &&
-                              !step.imageUrl.includes('res.cloudinary.com/demo/') && (
-                                <img
-                                  src={step.imageUrl}
-                                  alt={`Step ${step.stepNumber}`}
-                                  className="mt-2 h-16 w-24 rounded-lg border border-[#E6DDD0] object-cover"
-                                />
-                              )}
-                          </div>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingStepId(step.id);
-                              setEditStepInstruction(step.instruction);
-                              setEditStepImageUrl(step.imageUrl ?? '');
-                            }}
-                            className="rounded-lg p-1 text-[#78716C] hover:bg-[#F2ECE1] hover:text-[#1C1917] cursor-pointer"
-                            title="Edit step"
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={index === 0}
-                            onClick={() => void handleMoveStep(index, -1)}
-                            className="rounded-lg p-1 text-[#78716C] hover:bg-[#F2ECE1] disabled:opacity-30 cursor-pointer"
-                            title="Move up"
-                          >
-                            <ArrowUp className="h-4 w-4" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={index === steps.length - 1}
-                            onClick={() => void handleMoveStep(index, 1)}
-                            className="rounded-lg p-1 text-[#78716C] hover:bg-[#F2ECE1] disabled:opacity-30 cursor-pointer"
-                            title="Move down"
-                          >
-                            <ArrowDown className="h-4 w-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void handleDeleteStep(step.id)}
-                            className="rounded-lg p-1 text-[#A8A29E] hover:bg-red-50 hover:text-red-600 cursor-pointer"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
-                      </div>
-                    )}
+                {steps.length === 0 ? (
+                  <li className="rounded-2xl border border-[#E6DDD0] bg-white p-6 text-center text-xs text-[#78716C]">
+                    {lang === 'vi' ? 'Chưa có bước nấu nào.' : 'No cooking steps yet.'}
                   </li>
-                ))}
+                ) : (
+                  steps.map((step, index) => {
+                    const sub = isSubStep(step);
+                    const badgeLabel = getDisplayLabel(step);
+                    return (
+                      <li
+                        key={step.id}
+                        className={`rounded-2xl border bg-white p-4 ${
+                          sub
+                            ? 'ml-6 border-[#E6DDD0] border-l-4 border-l-[#C84B31]/65 bg-[#FFFDFB]'
+                            : 'border-[#E6DDD0]'
+                        }`}
+                      >
+                        {editingStepId === step.id ? (
+                          <div className="space-y-2.5">
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="text"
+                                value={editStepLabel}
+                                onChange={(e) => setEditStepLabel(e.target.value)}
+                                placeholder="3.1, 3.a... (bỏ trống = số thứ tự)"
+                                className="w-56 rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-1.5 text-xs"
+                              />
+                            </div>
+                            <textarea
+                              rows={2}
+                              value={editStepInstruction}
+                              onChange={(e) => setEditStepInstruction(e.target.value)}
+                              className="w-full rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-2 text-xs"
+                            />
+                            <ImageUploader
+                              label="Step Image (Cloudinary)"
+                              folder="steps"
+                              value={editStepImageUrl}
+                              onChange={setEditStepImageUrl}
+                              compact
+                            />
+                            <div className="flex justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setEditingStepId(null)}
+                                className="rounded-full border border-[#E6DDD0] px-3 py-1 text-xs font-semibold text-[#57534E] cursor-pointer"
+                              >
+                                {t.recipe.cancel}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleSaveEditStep(step.id)}
+                                className="rounded-full bg-[#35684E] px-4 py-1 text-xs font-semibold text-white cursor-pointer"
+                              >
+                                {lang === 'vi' ? 'Lưu bước' : 'Save Step'}
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex items-start gap-3">
+                              <span
+                                className={`flex h-7 min-w-7 shrink-0 items-center justify-center rounded-full px-2 text-xs font-bold ${
+                                  sub
+                                    ? 'bg-[#F8EBDF] text-[#C84B31]'
+                                    : 'bg-[#F2ECE1] text-[#1C1917]'
+                                }`}
+                              >
+                                {badgeLabel}
+                              </span>
+                              <div>
+                                <p className="text-xs leading-relaxed text-[#1C1917]">
+                                  {step.instruction}
+                                </p>
+                                {step.imageUrl &&
+                                  !step.imageUrl.includes('res.cloudinary.com/demo/') && (
+                                    <img
+                                      src={step.imageUrl}
+                                      alt={`Step ${badgeLabel}`}
+                                      className="mt-2 h-16 w-24 rounded-lg border border-[#E6DDD0] object-cover"
+                                    />
+                                  )}
+                              </div>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handlePrepareSubStep(step)}
+                                className="inline-flex items-center gap-0.5 rounded-lg border border-[#E6DDD0] px-2 py-1 text-[11px] font-semibold text-[#C84B31] hover:bg-[#FFF9F6] cursor-pointer"
+                                title={lang === 'vi' ? 'Thêm bước nhỏ' : 'Add sub-step'}
+                              >
+                                <CornerDownRight className="h-3 w-3" />
+                                {lang === 'vi' ? 'Bước nhỏ' : 'Sub'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingStepId(step.id);
+                                  setEditStepLabel(step.stepLabel ?? '');
+                                  setEditStepInstruction(step.instruction);
+                                  setEditStepImageUrl(step.imageUrl ?? '');
+                                }}
+                                className="rounded-lg p-1 text-[#78716C] hover:bg-[#F2ECE1] hover:text-[#1C1917] cursor-pointer"
+                                title="Edit step"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={index === 0}
+                                onClick={() => void handleMoveStep(index, -1)}
+                                className="rounded-lg p-1 text-[#78716C] hover:bg-[#F2ECE1] disabled:opacity-30 cursor-pointer"
+                                title="Move up"
+                              >
+                                <ArrowUp className="h-4 w-4" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={index === steps.length - 1}
+                                onClick={() => void handleMoveStep(index, 1)}
+                                className="rounded-lg p-1 text-[#78716C] hover:bg-[#F2ECE1] disabled:opacity-30 cursor-pointer"
+                                title="Move down"
+                              >
+                                <ArrowDown className="h-4 w-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteStep(step.id)}
+                                className="rounded-lg p-1 text-[#A8A29E] hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })
+                )}
               </ol>
             </div>
           )}
+        </div>
+
+        {/* Sticky Global Footer — Save & Cancel accessible from EVERY tab */}
+        <div className="flex items-center justify-between gap-3 border-t border-[#E6DDD0] bg-white px-6 py-3.5">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-full border border-[#E6DDD0] bg-[#FAF7F2] px-5 py-2 text-xs font-semibold text-[#57534E] transition hover:border-[#1C1917] hover:text-[#1C1917] cursor-pointer"
+          >
+            {t.recipe.cancel}
+          </button>
+
+          <div className="flex items-center gap-2">
+            {currentRecipe && (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void persistMetadata(false)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#C84B31] bg-white px-4 py-2 text-xs font-semibold text-[#C84B31] transition hover:bg-[#FFF9F6] disabled:opacity-50 cursor-pointer"
+              >
+                <Save className="h-3.5 w-3.5" />
+                {t.admin.saveMetadata}
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void persistMetadata(Boolean(currentRecipe))}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#C84B31] px-5 py-2 text-xs font-semibold text-white transition hover:bg-[#A63A24] disabled:opacity-50 cursor-pointer"
+            >
+              <Save className="h-3.5 w-3.5" />
+              {currentRecipe
+                ? lang === 'vi'
+                  ? 'Lưu & Đóng'
+                  : 'Save & Close'
+                : t.admin.createRecipe}
+            </button>
+          </div>
         </div>
       </div>
     </div>

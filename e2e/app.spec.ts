@@ -53,17 +53,18 @@ test.describe('Recipe Sharing Platform — Live Edge E2E (Guest & JWT Auth)', ()
     await expect(page.getByText('Không kết nối được Backend API')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Khám phá công thức' })).toBeVisible();
     await expect(page.getByText('Phở Bò Hà Nội').first()).toBeVisible();
-    await expect(page.getByText('Gỏi Ngó Sen Chay').first()).toBeVisible();
+    const resultsCounter = page.getByText(/^\d+ công thức phù hợp$/);
+    await expect(resultsCounter).toBeVisible();
+    const initialCountText = (await resultsCounter.textContent()) ?? '';
 
     const veganPill = page.getByRole('button', { name: 'Vegan', exact: true });
     await expect(veganPill).toBeVisible();
     await veganPill.click();
-    await expect(page.getByText('1 công thức phù hợp')).toBeVisible();
     await expect(page.locator('article', { hasText: 'Gỏi Ngó Sen Chay' })).toBeVisible();
     await expect(page.locator('article', { hasText: 'Phở Bò Hà Nội' })).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Xóa bộ lọc' }).click();
-    await expect(page.getByText('2 công thức phù hợp')).toBeVisible();
+    await expect(resultsCounter).toHaveText(initialCountText);
 
     // Toggle VI -> EN -> VI
     const langBtn = page.getByTitle('Switch Language (VI / EN)');
@@ -77,7 +78,8 @@ test.describe('Recipe Sharing Platform — Live Edge E2E (Guest & JWT Auth)', ()
     page,
   }) => {
     await page.goto('/');
-    await page.locator('article a', { hasText: 'Phở Bò Hà Nội' }).first().click();
+    // Navigate into Phở Bò Hà Nội (Featured Hero card or recipe card)
+    await page.locator('a[href="/recipes/pho-bo-ha-noi"]').first().click();
     await expect(page).toHaveURL(/\/recipes\/pho-bo-ha-noi$/);
 
     await expect(page.getByRole('heading', { level: 1, name: 'Phở Bò Hà Nội' })).toBeVisible();
@@ -114,7 +116,7 @@ test.describe('Recipe Sharing Platform — Live Edge E2E (Guest & JWT Auth)', ()
     await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
 
     await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByRole('button', { name: /Minh Foodie/i })).toBeVisible();
+    await expect(page.locator('header').getByRole('button', { name: /Minh Foodie/i })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Quản trị CMS' })).toHaveCount(0);
 
     // Navigate to Cookbook and see bookmarked Phở Bò Hà Nội
@@ -147,10 +149,25 @@ test.describe('Recipe Sharing Platform — Live Edge E2E (Guest & JWT Auth)', ()
     await expect(page.getByText('Soup', { exact: true })).toBeVisible();
     await expect(page.getByText('#Traditional')).toBeVisible();
 
-    // Users & Reviews Moderation tab
+    // Users & Reviews Moderation tab + Admin User Detail Modal
     await page.getByRole('button', { name: /Người dùng & Đánh giá/ }).click();
     await expect(page.getByText('@admin')).toBeVisible();
     await expect(page.getByText('@foodieminh')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Chỉnh sửa Minh Foodie' }).click();
+    await expect(page.getByRole('heading', { name: 'Minh Foodie' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Gửi thông báo riêng' })).toBeVisible();
+    await page.getByRole('button', { name: 'Hủy' }).click();
+
+    // Clicking a DRAFT recipe in Admin CMS redirects straight to its visual recipe page with inline Edit Mode
+    await page.getByRole('button', { name: /Công thức \(\d+\)/ }).click();
+    await page.getByRole('link', { name: /Bún Chả Hà Nội/ }).click();
+    await expect(page).toHaveURL(/\/recipes\/bun-cha-ha-noi$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Bún Chả Hà Nội' })).toBeVisible();
+    await page.getByRole('button', { name: 'Chỉnh sửa trực tiếp' }).click();
+    await expect(page).toHaveURL(/\/recipes\/bun-cha-ha-noi\?edit=true$/);
+    await expect(page.getByRole('button', { name: 'Lưu thay đổi' })).toBeVisible();
+    await expect(page.getByLabel('Đơn vị đo')).toBeVisible();
   });
 
   test('Auth page renders real Google Sign-In widget and Admin can upload image to Cloudinary', async ({
@@ -206,7 +223,7 @@ test.describe('Recipe Sharing Platform — Live Edge E2E (Guest & JWT Auth)', ()
     await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
     await expect(page).toHaveURL(/\/$/);
 
-    await page.getByRole('button', { name: /Minh Foodie/i }).click();
+    await page.locator('header').getByRole('button', { name: /Minh Foodie/i }).click();
     await page.getByRole('link', { name: 'Hồ sơ cá nhân' }).click();
     await expect(page).toHaveURL(/\/profile$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Hồ sơ cá nhân' })).toBeVisible();
@@ -221,5 +238,63 @@ test.describe('Recipe Sharing Platform — Live Edge E2E (Guest & JWT Auth)', ()
     // Open full Notifications center
     await page.goto('/notifications');
     await expect(page.getByRole('heading', { name: 'Trung tâm Thông báo' })).toBeVisible();
+  });
+
+  test('Batch 1 High-Priority UX: accent-insensitive search, URL filter persistence, auth return-to redirect, localStorage checklist, duplicate review UX, and confirm dialog', async ({
+    page,
+  }) => {
+    // 1.1 Accent-insensitive search ("com tam" finds "Cơm Tấm Sườn Nướng Sài Gòn") + Clear search button
+    await page.goto('/');
+    const searchInput = page.getByPlaceholder('Tìm tên món ăn hoặc nguyên liệu...');
+    await searchInput.fill('com tam');
+    await expect(page).toHaveURL(/q=com\+tam|q=com%20tam/);
+    await expect(page.locator('article', { hasText: 'Cơm Tấm Sườn Nướng Sài Gòn' })).toBeVisible();
+    await page.getByRole('button', { name: 'Clear search' }).click();
+    await expect(searchInput).toHaveValue('');
+
+    // 1.2 Filters survive navigating to recipe and pressing Back
+    const resultsCounter = page.getByText(/^\d+ công thức phù hợp$/);
+    await expect(resultsCounter).toBeVisible();
+    const unfilteredText = (await resultsCounter.textContent()) ?? '';
+    await page.locator('select[aria-label="Độ khó"]').selectOption('EASY');
+    await expect(page).toHaveURL(/difficulty=EASY/);
+    await expect(resultsCounter).not.toHaveText(unfilteredText);
+    const filteredText = (await resultsCounter.textContent()) ?? '';
+    await page.locator('article a').first().click();
+    await expect(page).toHaveURL(/\/recipes\//);
+    await page.goBack();
+    await expect(page).toHaveURL(/difficulty=EASY/);
+    await expect(resultsCounter).toHaveText(filteredText);
+
+    // 1.5 Checklist persists across page reload and Reset clears it
+    await page.goto('/recipes/pho-bo-ha-noi');
+    await page.locator('label', { hasText: 'Bánh phở tươi' }).click();
+    await expect(page.getByText(/^1\/\d+ hoàn thành$/).first()).toBeVisible();
+    await page.reload();
+    await expect(page.getByText(/^1\/\d+ hoàn thành$/).first()).toBeVisible();
+    await page.getByRole('button', { name: 'Đặt lại' }).first().click();
+    await expect(page.getByText(/^0\/\d+ hoàn thành$/).first()).toBeVisible();
+
+    // 1.3 Guest clicks Save to Cookbook -> /auth?redirect=... -> returns to /recipes/pho-bo-ha-noi after login
+    await page.getByRole('button', { name: 'Lưu sổ tay' }).click();
+    await expect(page).toHaveURL(/\/auth\?redirect=%2Frecipes%2Fpho-bo-ha-noi/);
+    await page.getByRole('button', { name: /Minh Foodie/i }).click();
+    await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+    await expect(page).toHaveURL(/\/recipes\/pho-bo-ha-noi$/);
+
+    // 1.4 Duplicate review form is replaced with friendly notice + "Sửa đánh giá của tôi"
+    await expect(page.getByText(/Bạn đã đánh giá món này/i)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Gửi đánh giá' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Sửa đánh giá của tôi' }).click();
+    await expect(page.getByRole('button', { name: 'Lưu thay đổi' })).toBeVisible();
+    await page.getByRole('button', { name: 'Hủy' }).click();
+
+    // 1.6 Destructive action opens ConfirmDialog and cancels safely without deleting
+    await page.getByRole('button', { name: 'Xóa', exact: false }).first().click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText('Xóa đánh giá?')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Hủy' }).click();
+    await expect(dialog).toHaveCount(0);
   });
 });

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bookmark, Clock, Save, Trash2 } from 'lucide-react';
 import { bookmarkApi, recipeApi } from '../api';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import type { Bookmark as BookmarkModel, Recipe } from '../types/models';
@@ -13,13 +14,17 @@ interface EnrichedBookmark {
 }
 
 export function CookbookPage() {
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
   const { currentUser } = useAuth();
 
   const [items, setItems] = useState<EnrichedBookmark[]>([]);
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
   const [savedNoticeId, setSavedNoticeId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [pendingRemove, setPendingRemove] = useState<{ bookmarkId: string; title: string } | null>(
+    null,
+  );
+  const [removing, setRemoving] = useState(false);
 
   useEffect(() => {
     if (!currentUser) return;
@@ -62,10 +67,16 @@ export function CookbookPage() {
     setTimeout(() => setSavedNoticeId(null), 1800);
   };
 
-  const handleRemove = async (bookmarkId: string) => {
-    if (!currentUser) return;
-    await bookmarkApi.removeById(bookmarkId, currentUser.id);
-    setItems((prev) => prev.filter((item) => item.bookmark.id !== bookmarkId));
+  const handleConfirmRemove = async () => {
+    if (!currentUser || !pendingRemove) return;
+    setRemoving(true);
+    try {
+      await bookmarkApi.removeById(pendingRemove.bookmarkId, currentUser.id);
+      setItems((prev) => prev.filter((item) => item.bookmark.id !== pendingRemove.bookmarkId));
+      setPendingRemove(null);
+    } finally {
+      setRemoving(false);
+    }
   };
 
   return (
@@ -81,7 +92,7 @@ export function CookbookPage() {
         <div className="mt-10 rounded-2xl border border-[#E6DDD0] bg-white p-10 text-center">
           <p className="text-sm text-[#57534E]">{t.recipe.loginToInteract}</p>
           <Link
-            to="/auth"
+            to="/auth?redirect=%2Fcookbook"
             className="mt-4 inline-block rounded-full bg-[#1C1917] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#C84B31]"
           >
             {t.nav.signIn}
@@ -150,7 +161,12 @@ export function CookbookPage() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => void handleRemove(bookmark.id)}
+                    onClick={() =>
+                      setPendingRemove({
+                        bookmarkId: bookmark.id,
+                        title: recipe?.title ?? `Recipe #${bookmark.recipeId}`,
+                      })
+                    }
                     title={t.cookbook.remove}
                     className="rounded-full p-1.5 text-[#A8A29E] transition hover:bg-red-50 hover:text-red-600 cursor-pointer"
                   >
@@ -189,6 +205,19 @@ export function CookbookPage() {
           ))}
         </div>
       )}
+      <ConfirmDialog
+        open={pendingRemove !== null}
+        title={lang === 'vi' ? 'Bỏ lưu khỏi sổ tay?' : 'Remove from Cookbook?'}
+        message={
+          lang === 'vi'
+            ? `Bạn có chắc muốn bỏ lưu "${pendingRemove?.title ?? ''}" khỏi Sổ tay cá nhân không? Ghi chú riêng của món này cũng sẽ bị xóa.`
+            : `Remove "${pendingRemove?.title ?? ''}" from your Cookbook? Any personal note saved for this dish will also be removed.`
+        }
+        confirmLabel={t.cookbook.remove}
+        busy={removing}
+        onConfirm={handleConfirmRemove}
+        onCancel={() => setPendingRemove(null)}
+      />
     </div>
   );
 }

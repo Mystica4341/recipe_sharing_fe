@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Ban,
   BookOpen,
@@ -27,7 +27,9 @@ import {
   tagApi,
   userApi,
 } from '../api';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { RecipeEditorModal } from '../components/RecipeEditorModal';
+import { UserDetailModal } from '../components/UserDetailModal';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import type {
@@ -44,8 +46,9 @@ import { getRecipeThumbnail, getUserInitials } from '../utils/recipeMedia';
 type AdminTab = 'dashboard' | 'recipes' | 'taxonomy' | 'moderation';
 
 export function AdminPage() {
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
   const { currentUser, loadingAuth, isAdmin, isChefOrAdmin } = useAuth();
+  const navigate = useNavigate();
 
   const [tab, setTab] = useState<AdminTab>('dashboard');
   const [recipes, setRecipes] = useState<Recipe[]>([]);
@@ -59,6 +62,7 @@ export function AdminPage() {
   // Modal state
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingRecipe, setEditingRecipe] = useState<Recipe | null>(null);
+  const [selectedUser, setSelectedUser] = useState<User | null>(null);
 
   // Taxonomy creation forms
   const [newCatName, setNewCatName] = useState('');
@@ -74,6 +78,13 @@ export function AdminPage() {
 
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    onConfirm: () => Promise<void>;
+  } | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   const loadAll = useCallback(async () => {
     if (!isChefOrAdmin) return;
@@ -170,7 +181,7 @@ export function AdminPage() {
           <p className="mt-2 text-sm text-[#57534E]">{t.admin.accessDeniedHint}</p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             <Link
-              to="/auth"
+              to="/auth?redirect=%2Fadmin"
               className="rounded-full bg-[#C84B31] px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-[#A63A24]"
             >
               {t.nav.signIn}
@@ -441,16 +452,21 @@ export function AdminPage() {
                     </thead>
                     <tbody className="divide-y divide-[#F2ECE1]">
                       {topRecipes.map((r) => (
-                        <tr key={r.id}>
+                        <tr key={r.id} className="hover:bg-[#FAF7F2]/70">
                           <td className="py-3 pr-4">
-                            <div className="flex items-center gap-3">
+                            <Link
+                              to={`/recipes/${r.slug}`}
+                              className="group flex items-center gap-3"
+                            >
                               <img
                                 src={getRecipeThumbnail(r)}
                                 alt={r.title}
                                 className="h-9 w-12 shrink-0 rounded-lg border border-[#E6DDD0] bg-[#F2ECE1] object-cover"
                               />
-                              <span className="font-medium text-[#1C1917]">{r.title}</span>
-                            </div>
+                              <span className="font-medium text-[#1C1917] transition group-hover:text-[#C84B31]">
+                                {r.title}
+                              </span>
+                            </Link>
                           </td>
                           <td className="py-3 pr-4 text-xs text-[#57534E]">
                             {t.difficulty[r.difficulty]}
@@ -490,19 +506,38 @@ export function AdminPage() {
                       return (
                         <tr key={recipe.id} className="hover:bg-[#FAF7F2]/60">
                           <td className="px-5 py-3.5">
-                            <div className="flex items-center gap-3">
-                              <img
-                                src={getRecipeThumbnail(recipe)}
-                                alt={recipe.title}
-                                className="h-11 w-14 shrink-0 rounded-xl border border-[#E6DDD0] bg-[#F2ECE1] object-cover"
-                              />
-                              <div className="min-w-0">
-                                <p className="truncate font-semibold text-[#1C1917]">
-                                  {recipe.title}
-                                </p>
-                                <p className="truncate text-xs text-[#78716C]">/{recipe.slug}</p>
+                            {recipe.status === 'DELETED' ? (
+                              <div className="flex items-center gap-3 opacity-60">
+                                <img
+                                  src={getRecipeThumbnail(recipe)}
+                                  alt={recipe.title}
+                                  className="h-11 w-14 shrink-0 rounded-xl border border-[#E6DDD0] bg-[#F2ECE1] object-cover grayscale"
+                                />
+                                <div className="min-w-0">
+                                  <p className="truncate font-semibold text-[#1C1917]">
+                                    {recipe.title}
+                                  </p>
+                                  <p className="truncate text-xs text-[#78716C]">/{recipe.slug}</p>
+                                </div>
                               </div>
-                            </div>
+                            ) : (
+                              <Link
+                                to={`/recipes/${recipe.slug}`}
+                                className="group flex items-center gap-3"
+                              >
+                                <img
+                                  src={getRecipeThumbnail(recipe)}
+                                  alt={recipe.title}
+                                  className="h-11 w-14 shrink-0 rounded-xl border border-[#E6DDD0] bg-[#F2ECE1] object-cover transition group-hover:border-[#C84B31]"
+                                />
+                                <div className="min-w-0">
+                                  <p className="truncate font-semibold text-[#1C1917] transition group-hover:text-[#C84B31]">
+                                    {recipe.title}
+                                  </p>
+                                  <p className="truncate text-xs text-[#78716C]">/{recipe.slug}</p>
+                                </div>
+                              </Link>
+                            )}
                           </td>
                           <td className="px-4 py-4">{statusBadge(recipe.status)}</td>
                           <td className="px-4 py-4 text-xs text-[#57534E]">
@@ -514,17 +549,13 @@ export function AdminPage() {
                           <td className="px-5 py-4">
                             <div className="flex items-center justify-end gap-1.5">
                               {canEdit && recipe.status !== 'DELETED' && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEditingRecipe(recipe);
-                                    setEditorOpen(true);
-                                  }}
+                                <Link
+                                  to={`/recipes/${recipe.slug}?edit=true`}
                                   title={t.admin.editRecipe}
-                                  className="rounded-lg border border-[#E6DDD0] p-1.5 text-[#57534E] hover:border-[#1C1917] hover:text-[#1C1917] cursor-pointer"
+                                  className="rounded-lg border border-[#E6DDD0] p-1.5 text-[#57534E] hover:border-[#C84B31] hover:text-[#C84B31]"
                                 >
                                   <Pencil className="h-3.5 w-3.5" />
-                                </button>
+                                </Link>
                               )}
                               {canEdit &&
                                 recipe.status !== 'PUBLISHED' &&
@@ -572,7 +603,18 @@ export function AdminPage() {
                                 ) : (
                                   <button
                                     type="button"
-                                    onClick={() => void handleStatusChange(recipe.id, 'delete')}
+                                    onClick={() =>
+                                      setPendingConfirm({
+                                        title:
+                                          lang === 'vi' ? 'Xóa mềm công thức?' : 'Delete recipe?',
+                                        message:
+                                          lang === 'vi'
+                                            ? `Bạn có chắc muốn xóa mềm công thức "${recipe.title}" không? Bạn có thể khôi phục lại sau.`
+                                            : `Soft-delete "${recipe.title}"? You can restore it later from Admin CMS.`,
+                                        confirmLabel: t.admin.delete,
+                                        onConfirm: () => handleStatusChange(recipe.id, 'delete'),
+                                      })
+                                    }
                                     title={t.admin.delete}
                                     className="rounded-lg border border-red-200 p-1.5 text-red-600 hover:bg-red-50 cursor-pointer"
                                   >
@@ -631,10 +673,20 @@ export function AdminPage() {
                       </div>
                       <button
                         type="button"
-                        onClick={async () => {
-                          await categoryApi.remove(cat.id);
-                          await loadAll();
-                        }}
+                        onClick={() =>
+                          setPendingConfirm({
+                            title: lang === 'vi' ? 'Xóa danh mục?' : 'Delete category?',
+                            message:
+                              lang === 'vi'
+                                ? `Bạn có chắc muốn xóa danh mục "${cat.name}" không?`
+                                : `Are you sure you want to delete category "${cat.name}"?`,
+                            confirmLabel: t.admin.delete,
+                            onConfirm: async () => {
+                              await categoryApi.remove(cat.id);
+                              await loadAll();
+                            },
+                          })
+                        }
                         className="rounded-lg p-1 text-[#A8A29E] hover:bg-red-50 hover:text-red-600 cursor-pointer"
                       >
                         <Trash2 className="h-4 w-4" />
@@ -672,10 +724,20 @@ export function AdminPage() {
                       #{tag.name}
                       <button
                         type="button"
-                        onClick={async () => {
-                          await tagApi.remove(tag.id);
-                          await loadAll();
-                        }}
+                        onClick={() =>
+                          setPendingConfirm({
+                            title: lang === 'vi' ? 'Xóa thẻ (tag)?' : 'Delete tag?',
+                            message:
+                              lang === 'vi'
+                                ? `Bạn có chắc muốn xóa thẻ "#${tag.name}" không?`
+                                : `Are you sure you want to delete tag "#${tag.name}"?`,
+                            confirmLabel: t.admin.delete,
+                            onConfirm: async () => {
+                              await tagApi.remove(tag.id);
+                              await loadAll();
+                            },
+                          })
+                        }
                         className="text-[#A8A29E] hover:text-red-600 cursor-pointer"
                       >
                         ×
@@ -700,21 +762,25 @@ export function AdminPage() {
                         !u.avatarUrl?.includes('res.cloudinary.com/demo/');
                       return (
                         <li key={u.id} className="flex items-center justify-between gap-2 py-3">
-                          <div className="flex min-w-0 items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedUser(u)}
+                            className="group flex min-w-0 flex-1 items-center gap-3 text-left cursor-pointer"
+                          >
                             {hasAvatar ? (
                               <img
                                 src={u.avatarUrl ?? ''}
                                 alt={u.displayName}
                                 referrerPolicy="no-referrer"
-                                className="h-9 w-9 shrink-0 rounded-full border border-[#E6DDD0] bg-[#F2ECE1] object-cover"
+                                className="h-9 w-9 shrink-0 rounded-full border border-[#E6DDD0] bg-[#F2ECE1] object-cover transition group-hover:border-[#C84B31]"
                               />
                             ) : (
-                              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#1C1917] text-xs font-bold text-[#FAF7F2]">
+                              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#1C1917] text-xs font-bold text-[#FAF7F2] transition group-hover:bg-[#C84B31]">
                                 {getUserInitials(u.displayName)}
                               </span>
                             )}
                             <div className="min-w-0">
-                              <p className="truncate text-sm font-semibold text-[#1C1917]">
+                              <p className="truncate text-sm font-semibold text-[#1C1917] transition group-hover:text-[#C84B31]">
                                 {u.displayName}{' '}
                                 <span className="text-xs font-normal text-[#78716C]">
                                   @{u.username}
@@ -727,8 +793,17 @@ export function AdminPage() {
                                 {statusBadge(u.status)}
                               </div>
                             </div>
-                          </div>
+                          </button>
                           <div className="flex shrink-0 items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedUser(u)}
+                              title={t.admin.editRecipe}
+                              aria-label={`${t.admin.editRecipe} ${u.displayName}`}
+                              className="rounded-lg border border-[#E6DDD0] p-1.5 text-[#57534E] transition hover:border-[#C84B31] hover:text-[#C84B31] cursor-pointer"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
                             {u.id !== currentUser?.id && u.status !== 'DELETED' && (
                               <select
                                 aria-label={`Role for ${u.username}`}
@@ -746,7 +821,24 @@ export function AdminPage() {
                             {u.role !== 'ADMIN' && u.status !== 'DELETED' && (
                               <button
                                 type="button"
-                                onClick={() => void handleToggleBan(u)}
+                                onClick={() => {
+                                  if (u.status === 'BANNED') {
+                                    void handleToggleBan(u);
+                                  } else {
+                                    setPendingConfirm({
+                                      title:
+                                        lang === 'vi'
+                                          ? 'Khóa tài khoản người dùng?'
+                                          : 'Ban user account?',
+                                      message:
+                                        lang === 'vi'
+                                          ? `Bạn có chắc muốn khóa tài khoản "${u.displayName}" (@${u.username})? Người dùng này sẽ không thể đăng nhập.`
+                                          : `Ban "${u.displayName}" (@${u.username})? They will no longer be able to sign in.`,
+                                      confirmLabel: t.admin.ban,
+                                      onConfirm: () => handleToggleBan(u),
+                                    });
+                                  }
+                                }}
                                 className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold cursor-pointer ${
                                   u.status === 'BANNED'
                                     ? 'bg-[#E7F2EC] text-[#28543E]'
@@ -884,8 +976,40 @@ export function AdminPage() {
           tags={tags}
           onClose={() => setEditorOpen(false)}
           onSaved={() => void loadAll()}
+          onCreated={(created) => {
+            setEditorOpen(false);
+            navigate(`/recipes/${created.slug}?edit=true`);
+          }}
         />
       )}
+
+      {selectedUser && (
+        <UserDetailModal
+          user={selectedUser}
+          authoredRecipesCount={recipes.filter((r) => r.authorId === selectedUser.id).length}
+          onClose={() => setSelectedUser(null)}
+          onUpdated={loadAll}
+        />
+      )}
+
+      <ConfirmDialog
+        open={pendingConfirm !== null}
+        title={pendingConfirm?.title ?? ''}
+        message={pendingConfirm?.message ?? ''}
+        confirmLabel={pendingConfirm?.confirmLabel}
+        busy={confirmBusy}
+        onConfirm={async () => {
+          if (!pendingConfirm) return;
+          setConfirmBusy(true);
+          try {
+            await pendingConfirm.onConfirm();
+            setPendingConfirm(null);
+          } finally {
+            setConfirmBusy(false);
+          }
+        }}
+        onCancel={() => setPendingConfirm(null)}
+      />
     </div>
   );
 }

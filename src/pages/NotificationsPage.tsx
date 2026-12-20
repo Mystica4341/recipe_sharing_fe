@@ -2,17 +2,20 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bell, Check, CheckCheck, MailOpen, Trash2 } from 'lucide-react';
 import { notificationApi } from '../api';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import type { AppNotification } from '../types/models';
 
 export function NotificationsPage() {
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
   const { currentUser, loadingAuth } = useAuth();
 
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
   const [items, setItems] = useState<AppNotification[]>([]);
   const [loading, setLoading] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<AppNotification | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     if (!currentUser) return;
@@ -54,10 +57,16 @@ export function NotificationsPage() {
     );
   };
 
-  const handleDelete = async (id: string) => {
-    if (!currentUser) return;
-    await notificationApi.remove(id, currentUser.id);
-    setItems((prev) => prev.filter((item) => item.id !== id));
+  const handleConfirmDelete = async () => {
+    if (!currentUser || !pendingDelete) return;
+    setDeleting(true);
+    try {
+      await notificationApi.remove(pendingDelete.id, currentUser.id);
+      setItems((prev) => prev.filter((item) => item.id !== pendingDelete.id));
+      setPendingDelete(null);
+    } finally {
+      setDeleting(false);
+    }
   };
 
   if (loadingAuth) {
@@ -78,7 +87,7 @@ export function NotificationsPage() {
           </h1>
           <p className="mt-2 text-sm text-[#57534E]">{t.recipe.loginToInteract}</p>
           <Link
-            to="/auth"
+            to="/auth?redirect=%2Fnotifications"
             className="mt-6 inline-block rounded-full bg-[#C84B31] px-6 py-2.5 text-xs font-semibold text-white hover:bg-[#A63A24]"
           >
             {t.nav.signIn}
@@ -189,7 +198,7 @@ export function NotificationsPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => void handleDelete(notif.id)}
+                  onClick={() => setPendingDelete(notif)}
                   title={t.notificationsPage.delete}
                   className="rounded-lg border border-[#E6DDD0] bg-white p-1.5 text-[#A8A29E] transition hover:border-red-200 hover:bg-red-50 hover:text-red-600 cursor-pointer"
                 >
@@ -200,6 +209,19 @@ export function NotificationsPage() {
           ))
         )}
       </div>
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title={lang === 'vi' ? 'Xóa thông báo?' : 'Delete notification?'}
+        message={
+          lang === 'vi'
+            ? `Bạn có chắc muốn xóa thông báo "${pendingDelete?.title ?? ''}" không?`
+            : `Are you sure you want to delete "${pendingDelete?.title ?? ''}"?`
+        }
+        confirmLabel={t.notificationsPage.delete}
+        busy={deleting}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setPendingDelete(null)}
+      />
     </div>
   );
 }

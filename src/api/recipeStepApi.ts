@@ -9,7 +9,12 @@ export const recipeStepApi = {
 
   async add(
     recipeId: string,
-    payload: { stepNumber?: number; instruction: string; imageUrl?: string | null },
+    payload: {
+      stepNumber?: number;
+      stepLabel?: string | null;
+      instruction: string;
+      imageUrl?: string | null;
+    },
   ): Promise<RecipeStep> {
     const { data } = await axiosClient.post<RecipeStep>(`/recipes/${recipeId}/steps`, payload);
     return data;
@@ -18,7 +23,12 @@ export const recipeStepApi = {
   async update(
     recipeId: string,
     id: string,
-    payload: { stepNumber?: number; instruction?: string; imageUrl?: string | null },
+    payload: {
+      stepNumber?: number;
+      stepLabel?: string | null;
+      instruction?: string;
+      imageUrl?: string | null;
+    },
   ): Promise<RecipeStep> {
     const { data } = await axiosClient.patch<RecipeStep>(
       `/recipes/${recipeId}/steps/${id}`,

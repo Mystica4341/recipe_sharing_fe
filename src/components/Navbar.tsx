@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell,
   Bookmark,
@@ -9,6 +9,7 @@ import {
   ChevronDown,
   Globe,
   LogOut,
+  RefreshCw,
   Shield,
   User as UserIcon,
 } from 'lucide-react';
@@ -23,12 +24,18 @@ export function Navbar() {
   const { lang, toggleLang, t } = useLanguage();
   const { currentUser, isChefOrAdmin, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const signInHref =
+    location.pathname !== '/' && location.pathname !== '/auth'
+      ? `/auth?redirect=${encodeURIComponent(`${location.pathname}${location.search}`)}`
+      : '/auth';
 
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [showNotifMenu, setShowNotifMenu] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showAvatarModal, setShowAvatarModal] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   const notifRef = useRef<HTMLDivElement>(null);
   const userRef = useRef<HTMLDivElement>(null);
@@ -154,6 +161,20 @@ export function Navbar() {
           >
             <Globe className="h-3.5 w-3.5" />
             <span>{lang.toUpperCase()}</span>
+          </button>
+
+          {/* Refresh Page Button */}
+          <button
+            type="button"
+            onClick={() => {
+              setRefreshing(true);
+              window.location.reload();
+            }}
+            title={lang === 'vi' ? 'Tải lại dữ liệu' : 'Refresh page'}
+            aria-label={lang === 'vi' ? 'Tải lại dữ liệu' : 'Refresh page'}
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E6DDD0] bg-white text-[#57534E] transition hover:border-[#C84B31] hover:text-[#C84B31] cursor-pointer"
+          >
+            <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin text-[#C84B31]' : ''}`} />
           </button>
 
           {/* Notifications Bell */}
@@ -334,7 +355,7 @@ export function Navbar() {
             </div>
           ) : (
             <Link
-              to="/auth"
+              to={signInHref}
               className="rounded-full bg-[#1C1917] px-4 py-2 text-xs font-semibold text-[#FAF7F2] transition hover:bg-[#C84B31]"
             >
               {t.nav.signIn}
