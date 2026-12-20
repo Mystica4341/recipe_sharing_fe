@@ -46,6 +46,15 @@ export const notificationApi = {
     return data;
   },
 
+  async markAsUnread(id: string, userId: string): Promise<AppNotification> {
+    const { data } = await axiosClient.patch<AppNotification>(
+      `/notifications/${id}/unread`,
+      undefined,
+      { params: { userId } },
+    );
+    return data;
+  },
+
   async markAllAsRead(userId: string): Promise<number> {
     const { data } = await axiosClient.patch<{ userId: string; markedCount: number }>(
       `/notifications/user/${userId}/read-all`,

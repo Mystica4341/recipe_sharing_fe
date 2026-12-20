@@ -7,9 +7,11 @@ import {
   ChefHat,
   Clock,
   Eye,
+  Pencil,
   PlayCircle,
   Sparkles,
   Star,
+  Trash2,
   Users,
 } from 'lucide-react';
 import { bookmarkApi, getErrorMessage, recipeApi, reviewApi } from '../api';
@@ -23,7 +25,7 @@ export function RecipeDetailPage() {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
   const { t } = useLanguage();
-  const { currentUser } = useAuth();
+  const { currentUser, isAdmin } = useAuth();
 
   const [recipe, setRecipe] = useState<Recipe | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -43,6 +45,12 @@ export function RecipeDetailPage() {
   const [myComment, setMyComment] = useState('');
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [submittingReview, setSubmittingReview] = useState(false);
+
+  // Inline edit review state
+  const [editingReviewId, setEditingReviewId] = useState<string | null>(null);
+  const [editRating, setEditRating] = useState(5);
+  const [editComment, setEditComment] = useState('');
+  const [savingEditReview, setSavingEditReview] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -163,6 +171,53 @@ export function RecipeDetailPage() {
       setReviewError(getErrorMessage(err));
     } finally {
       setSubmittingReview(false);
+    }
+  };
+
+  const handleStartEditReview = (rev: Review) => {
+    setEditingReviewId(rev.id);
+    setEditRating(rev.rating);
+    setEditComment(rev.comment ?? '');
+    setReviewError(null);
+  };
+
+  const handleSaveEditReview = async (reviewId: string) => {
+    if (!currentUser || !recipe) return;
+    setSavingEditReview(true);
+    setReviewError(null);
+    try {
+      await reviewApi.update(reviewId, {
+        userId: currentUser.id,
+        rating: editRating,
+        comment: editComment.trim() || null,
+      });
+      setEditingReviewId(null);
+      const [revList, summary] = await Promise.all([
+        reviewApi.getByRecipe(recipe.id),
+        reviewApi.getSummary(recipe.id),
+      ]);
+      setReviews(revList);
+      setRatingSummary(summary);
+    } catch (err) {
+      setReviewError(getErrorMessage(err));
+    } finally {
+      setSavingEditReview(false);
+    }
+  };
+
+  const handleDeleteReview = async (reviewId: string) => {
+    if (!currentUser || !recipe) return;
+    setReviewError(null);
+    try {
+      await reviewApi.softDelete(reviewId, currentUser.id, isAdmin);
+      const [revList, summary] = await Promise.all([
+        reviewApi.getByRecipe(recipe.id),
+        reviewApi.getSummary(recipe.id),
+      ]);
+      setReviews(revList);
+      setRatingSummary(summary);
+    } catch (err) {
+      setReviewError(getErrorMessage(err));
     }
   };
 
@@ -296,12 +351,13 @@ export function RecipeDetailPage() {
           {recipe.tags.length > 0 && (
             <div className="mt-5 flex flex-wrap gap-1.5">
               {recipe.tags.map((tag) => (
-                <span
+                <Link
                   key={tag}
-                  className="rounded-md bg-[#F2ECE1]/80 px-2.5 py-0.5 text-xs text-[#57534E]"
+                  to={`/?tag=${encodeURIComponent(tag)}`}
+                  className="rounded-md bg-[#F2ECE1]/80 px-2.5 py-0.5 text-xs text-[#57534E] transition hover:bg-[#C84B31] hover:text-white"
                 >
                   #{tag}
-                </span>
+                </Link>
               ))}
             </div>
           )}
@@ -566,34 +622,112 @@ export function RecipeDetailPage() {
           {reviews.length === 0 ? (
             <p className="text-sm text-[#78716C]">{t.recipe.noReviews}</p>
           ) : (
-            reviews.map((rev) => (
-              <div
-                key={rev.id}
-                className="rounded-2xl border border-[#E6DDD0] bg-white p-5"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-[#1C1917]">
-                    {rev.authorName ?? 'Thành viên Bếp Nhà'}
-                  </span>
-                  <div className="flex items-center gap-0.5">
-                    {[1, 2, 3, 4, 5].map((s) => (
-                      <Star
-                        key={s}
-                        className={`h-3.5 w-3.5 ${
-                          s <= rev.rating ? 'fill-[#D97706] text-[#D97706]' : 'text-[#E6DDD0]'
-                        }`}
-                      />
-                    ))}
+            reviews.map((rev) => {
+              const isOwn = currentUser?.id === rev.userId;
+              const isEditing = editingReviewId === rev.id;
+              return (
+                <div
+                  key={rev.id}
+                  className="rounded-2xl border border-[#E6DDD0] bg-white p-5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold text-[#1C1917]">
+                      {rev.authorName ?? 'Thành viên Bếp Nhà'}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      {!isEditing && (
+                        <div className="flex items-center gap-0.5">
+                          {[1, 2, 3, 4, 5].map((s) => (
+                            <Star
+                              key={s}
+                              className={`h-3.5 w-3.5 ${
+                                s <= rev.rating ? 'fill-[#D97706] text-[#D97706]' : 'text-[#E6DDD0]'
+                              }`}
+                            />
+                          ))}
+                        </div>
+                      )}
+                      {isOwn && !isEditing && (
+                        <button
+                          type="button"
+                          onClick={() => handleStartEditReview(rev)}
+                          title={t.recipe.editReview}
+                          className="rounded-lg p-1 text-[#78716C] transition hover:bg-[#F2ECE1] hover:text-[#1C1917] cursor-pointer"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                      {(isOwn || isAdmin) && !isEditing && (
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteReview(rev.id)}
+                          title={t.recipe.deleteReview}
+                          className="rounded-lg p-1 text-[#A8A29E] transition hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
+
+                  {isEditing ? (
+                    <div className="mt-3 space-y-3">
+                      <div className="flex items-center gap-1">
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <button
+                            key={star}
+                            type="button"
+                            onClick={() => setEditRating(star)}
+                            className="p-0.5 cursor-pointer"
+                            aria-label={`Edit ${star} stars`}
+                          >
+                            <Star
+                              className={`h-5 w-5 ${
+                                star <= editRating
+                                  ? 'fill-[#D97706] text-[#D97706]'
+                                  : 'text-[#D6CBBC]'
+                              }`}
+                            />
+                          </button>
+                        ))}
+                      </div>
+                      <textarea
+                        rows={2}
+                        value={editComment}
+                        onChange={(e) => setEditComment(e.target.value)}
+                        className="w-full rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] p-2.5 text-sm text-[#1C1917] focus:border-[#C84B31] focus:bg-white focus:outline-none"
+                      />
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setEditingReviewId(null)}
+                          className="rounded-full border border-[#E6DDD0] px-3.5 py-1.5 text-xs font-semibold text-[#57534E] hover:border-[#1C1917] cursor-pointer"
+                        >
+                          {t.recipe.cancel}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={savingEditReview}
+                          onClick={() => void handleSaveEditReview(rev.id)}
+                          className="rounded-full bg-[#C84B31] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#A63A24] disabled:opacity-50 cursor-pointer"
+                        >
+                          {t.recipe.saveReview}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      {rev.comment && (
+                        <p className="mt-2 text-sm leading-relaxed text-[#57534E]">{rev.comment}</p>
+                      )}
+                      <p className="mt-2 text-[11px] text-[#A8A29E]">
+                        {new Date(rev.createdAt).toLocaleDateString()}
+                      </p>
+                    </>
+                  )}
                 </div>
-                {rev.comment && (
-                  <p className="mt-2 text-sm leading-relaxed text-[#57534E]">{rev.comment}</p>
-                )}
-                <p className="mt-2 text-[11px] text-[#A8A29E]">
-                  {new Date(rev.createdAt).toLocaleDateString()}
-                </p>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       </section>

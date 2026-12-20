@@ -18,7 +18,7 @@ export function ImageUploader({
   folder,
   value,
   onChange,
-  placeholder = 'https://res.cloudinary.com/...',
+  placeholder = 'Nhập hoặc dán đường dẫn ảnh...',
   compact = false,
 }: ImageUploaderProps) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -105,6 +105,7 @@ export function ImageUploader({
 
         <input
           type="url"
+          data-testid={`image-url-input-${folder}`}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}

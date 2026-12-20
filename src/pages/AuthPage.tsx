@@ -117,7 +117,7 @@ export function AuthPage() {
                   required
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder="foodieminh hoặc admin@recipesharing.dev"
+                  placeholder={t.auth.emailOrUsernamePlaceholder}
                   className="mt-1.5 w-full rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3.5 py-2.5 text-sm focus:border-[#C84B31] focus:bg-white focus:outline-none"
                 />
               </div>
@@ -132,7 +132,7 @@ export function AuthPage() {
                     required
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
-                    placeholder="Nguyễn Minh Anh"
+                    placeholder={t.auth.displayNamePlaceholder}
                     className="mt-1.5 w-full rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3.5 py-2.5 text-sm focus:border-[#C84B31] focus:bg-white focus:outline-none"
                   />
                 </div>
@@ -147,7 +147,7 @@ export function AuthPage() {
                       minLength={3}
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
-                      placeholder="minhanh"
+                      placeholder={t.auth.usernamePlaceholder}
                       className="mt-1.5 w-full rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3.5 py-2.5 text-sm focus:border-[#C84B31] focus:bg-white focus:outline-none"
                     />
                   </div>
@@ -160,7 +160,7 @@ export function AuthPage() {
                       required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="you@example.com"
+                      placeholder={t.auth.emailPlaceholder}
                       className="mt-1.5 w-full rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3.5 py-2.5 text-sm focus:border-[#C84B31] focus:bg-white focus:outline-none"
                     />
                   </div>
@@ -178,7 +178,7 @@ export function AuthPage() {
                 minLength={6}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
+                placeholder={t.auth.passwordPlaceholder}
                 className="mt-1.5 w-full rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3.5 py-2.5 text-sm focus:border-[#C84B31] focus:bg-white focus:outline-none"
               />
             </div>

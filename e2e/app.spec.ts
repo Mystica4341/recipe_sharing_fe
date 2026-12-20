@@ -183,7 +183,43 @@ test.describe('Recipe Sharing Platform — Live Edge E2E (Guest & JWT Auth)', ()
       buffer: tinyPng,
     });
 
-    const urlInput = page.locator('input[placeholder="https://res.cloudinary.com/..."]');
+    const urlInput = page.getByTestId('image-url-input-recipes');
     await expect(urlInput).toHaveValue(/^https:\/\/res\.cloudinary\.com\//, { timeout: 15_000 });
+  });
+
+  test('Profile page, Notifications center, clickable #tag filter, and 404 page work cleanly', async ({
+    page,
+  }) => {
+    // 404 Not Found page
+    await page.goto('/duong-dan-khong-ton-tai');
+    await expect(page.getByRole('heading', { name: 'Không tìm thấy trang này' })).toBeVisible();
+
+    // Clickable #tag on Recipe Detail filters Landing Page
+    await page.goto('/recipes/pho-bo-ha-noi');
+    await page.getByRole('link', { name: '#Traditional' }).click();
+    await expect(page).toHaveURL(/\/\?tag=Traditional/);
+    await expect(page.getByText('Phở Bò Hà Nội').first()).toBeVisible();
+
+    // Login as foodieminh and open /profile + /notifications
+    await page.goto('/auth');
+    await page.getByRole('button', { name: /Minh Foodie/i }).click();
+    await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+    await expect(page).toHaveURL(/\/$/);
+
+    await page.getByRole('button', { name: /Minh Foodie/i }).click();
+    await page.getByRole('link', { name: 'Hồ sơ cá nhân' }).click();
+    await expect(page).toHaveURL(/\/profile$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Hồ sơ cá nhân' })).toBeVisible();
+
+    // Switch across all 3 Profile tabs
+    await page.getByRole('button', { name: 'Đổi mật khẩu' }).click();
+    await expect(page.getByRole('button', { name: 'Cập nhật mật khẩu' })).toBeVisible();
+
+    await page.getByRole('button', { name: /Đánh giá của tôi/ }).click();
+    await expect(page.getByRole('link', { name: 'Phở Bò Hà Nội' })).toBeVisible();
+
+    // Open full Notifications center
+    await page.goto('/notifications');
+    await expect(page.getByRole('heading', { name: 'Trung tâm Thông báo' })).toBeVisible();
   });
 });

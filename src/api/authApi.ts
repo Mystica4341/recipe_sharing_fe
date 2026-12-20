@@ -26,4 +26,11 @@ export const authApi = {
     const { data } = await axiosClient.get<User>('/auth/me');
     return data;
   },
+
+  async changePassword(payload: {
+    currentPassword: string;
+    newPassword: string;
+  }): Promise<void> {
+    await axiosClient.patch('/auth/password', payload);
+  },
 };

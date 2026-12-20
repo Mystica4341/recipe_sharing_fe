@@ -10,6 +10,7 @@ import {
   Globe,
   LogOut,
   Shield,
+  User as UserIcon,
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
@@ -217,6 +218,15 @@ export function Navbar() {
                       ))
                     )}
                   </div>
+                  <div className="border-t border-[#F2ECE1] bg-[#FAF7F2] px-4 py-2.5 text-center">
+                    <Link
+                      to="/notifications"
+                      onClick={() => setShowNotifMenu(false)}
+                      className="text-xs font-semibold text-[#C84B31] hover:underline"
+                    >
+                      {t.nav.viewAllNotifications}
+                    </Link>
+                  </div>
                 </div>
               )}
             </div>
@@ -234,6 +244,7 @@ export function Navbar() {
                   <img
                     src={currentUser.avatarUrl}
                     alt={currentUser.displayName}
+                    referrerPolicy="no-referrer"
                     className="h-7 w-7 rounded-full object-cover"
                   />
                 ) : (
@@ -286,6 +297,14 @@ export function Navbar() {
                   </div>
 
                   <div className="py-1">
+                    <Link
+                      to="/profile"
+                      onClick={() => setShowUserMenu(false)}
+                      className="flex w-full items-center gap-2 px-4 py-2 text-xs text-[#57534E] hover:bg-[#FAF7F2] hover:text-[#1C1917]"
+                    >
+                      <UserIcon className="h-3.5 w-3.5" />
+                      {t.nav.profile}
+                    </Link>
                     <button
                       type="button"
                       onClick={() => {

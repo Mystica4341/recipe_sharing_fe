@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowDown, ArrowUp, Plus, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Pencil, Plus, Trash2, X } from 'lucide-react';
 import {
   getErrorMessage,
   recipeApi,
@@ -62,6 +62,17 @@ export function RecipeEditorModal({
   // New step inputs
   const [stepInstruction, setStepInstruction] = useState('');
   const [stepImageUrl, setStepImageUrl] = useState('');
+
+  // Inline edit ingredient state
+  const [editingIngId, setEditingIngId] = useState<string | null>(null);
+  const [editIngName, setEditIngName] = useState('');
+  const [editIngAmount, setEditIngAmount] = useState('');
+  const [editIngUnit, setEditIngUnit] = useState('');
+
+  // Inline edit step state
+  const [editingStepId, setEditingStepId] = useState<string | null>(null);
+  const [editStepInstruction, setEditStepInstruction] = useState('');
+  const [editStepImageUrl, setEditStepImageUrl] = useState('');
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -144,6 +155,39 @@ export function RecipeEditorModal({
     try {
       await recipeIngredientApi.remove(currentRecipe.id, id);
       setIngredients((prev) => prev.filter((item) => item.id !== id));
+      onSaved();
+    } catch (err) {
+      setError(getErrorMessage(err));
+    }
+  };
+
+  const handleSaveEditIngredient = async (id: string) => {
+    if (!currentRecipe || !editIngName.trim()) return;
+    setError(null);
+    try {
+      const updated = await recipeIngredientApi.update(currentRecipe.id, id, {
+        name: editIngName.trim(),
+        amount: Number(editIngAmount),
+        unit: editIngUnit.trim(),
+      });
+      setIngredients((prev) => prev.map((item) => (item.id === id ? updated : item)));
+      setEditingIngId(null);
+      onSaved();
+    } catch (err) {
+      setError(getErrorMessage(err));
+    }
+  };
+
+  const handleSaveEditStep = async (id: string) => {
+    if (!currentRecipe || !editStepInstruction.trim()) return;
+    setError(null);
+    try {
+      const updated = await recipeStepApi.update(currentRecipe.id, id, {
+        instruction: editStepInstruction.trim(),
+        imageUrl: editStepImageUrl.trim() || null,
+      });
+      setSteps((prev) => prev.map((s) => (s.id === id ? updated : s)));
+      setEditingStepId(null);
       onSaved();
     } catch (err) {
       setError(getErrorMessage(err));
@@ -347,7 +391,7 @@ export function RecipeEditorModal({
                   folder="recipes"
                   value={thumbnailUrl}
                   onChange={setThumbnailUrl}
-                  placeholder="https://res.cloudinary.com/..."
+                  placeholder="Nhập hoặc dán đường dẫn ảnh..."
                 />
                 <div>
                   <label className="block text-xs font-semibold text-[#57534E]">Video URL</label>
@@ -355,7 +399,7 @@ export function RecipeEditorModal({
                     type="url"
                     value={videoUrl}
                     onChange={(e) => setVideoUrl(e.target.value)}
-                    placeholder="https://youtube.com/..."
+                    placeholder="Nhập đường dẫn video hướng dẫn (không bắt buộc)"
                     className="mt-1 w-full rounded-xl border border-[#E6DDD0] bg-white px-3 py-2 text-sm"
                   />
                 </div>
@@ -432,7 +476,7 @@ export function RecipeEditorModal({
                   required
                   value={ingName}
                   onChange={(e) => setIngName(e.target.value)}
-                  placeholder="Tên nguyên liệu (VD: Thịt bò)"
+                  placeholder="Tên nguyên liệu"
                   className="rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-2 text-xs sm:col-span-5"
                 />
                 <input
@@ -450,7 +494,7 @@ export function RecipeEditorModal({
                   required
                   value={ingUnit}
                   onChange={(e) => setIngUnit(e.target.value)}
-                  placeholder="Đơn vị (g, ml)"
+                  placeholder="Đơn vị"
                   className="rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-2 text-xs sm:col-span-2"
                 />
                 <button
@@ -467,23 +511,79 @@ export function RecipeEditorModal({
                   <li className="p-6 text-center text-xs text-[#78716C]">No ingredients yet.</li>
                 ) : (
                   ingredients.map((item) => (
-                    <li
-                      key={item.id}
-                      className="flex items-center justify-between px-4 py-3 text-sm"
-                    >
-                      <span className="font-medium text-[#1C1917]">{item.name}</span>
-                      <div className="flex items-center gap-3">
-                        <span className="text-xs font-semibold text-[#57534E]">
-                          {item.amount} {item.unit}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => void handleDeleteIngredient(item.id)}
-                          className="rounded-lg p-1 text-[#A8A29E] hover:bg-red-50 hover:text-red-600 cursor-pointer"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
+                    <li key={item.id} className="px-4 py-3 text-sm">
+                      {editingIngId === item.id ? (
+                        <div className="grid gap-2 sm:grid-cols-12">
+                          <input
+                            type="text"
+                            value={editIngName}
+                            onChange={(e) => setEditIngName(e.target.value)}
+                            className="rounded-lg border border-[#E6DDD0] bg-[#FAF7F2] px-2.5 py-1.5 text-xs sm:col-span-5"
+                          />
+                          <input
+                            type="number"
+                            min={0}
+                            step="any"
+                            value={editIngAmount}
+                            onChange={(e) => setEditIngAmount(e.target.value)}
+                            className="rounded-lg border border-[#E6DDD0] bg-[#FAF7F2] px-2.5 py-1.5 text-xs sm:col-span-2"
+                          />
+                          <input
+                            type="text"
+                            value={editIngUnit}
+                            onChange={(e) => setEditIngUnit(e.target.value)}
+                            className="rounded-lg border border-[#E6DDD0] bg-[#FAF7F2] px-2.5 py-1.5 text-xs sm:col-span-2"
+                          />
+                          <div className="flex items-center justify-end gap-1 sm:col-span-3">
+                            <button
+                              type="button"
+                              onClick={() => void handleSaveEditIngredient(item.id)}
+                              className="rounded-lg bg-[#35684E] p-1.5 text-white hover:bg-[#28543E] cursor-pointer"
+                              title="Save"
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingIngId(null)}
+                              className="rounded-lg border border-[#E6DDD0] p-1.5 text-[#57534E] cursor-pointer"
+                              title="Cancel"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex items-center justify-between">
+                          <span className="font-medium text-[#1C1917]">{item.name}</span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-semibold text-[#57534E]">
+                              {item.amount} {item.unit}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingIngId(item.id);
+                                setEditIngName(item.name);
+                                setEditIngAmount(String(item.amount));
+                                setEditIngUnit(item.unit);
+                              }}
+                              className="rounded-lg p-1 text-[#78716C] hover:bg-[#F2ECE1] hover:text-[#1C1917] cursor-pointer"
+                              title="Edit"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteIngredient(item.id)}
+                              className="rounded-lg p-1 text-[#A8A29E] hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                              title="Delete"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </li>
                   ))
                 )}
@@ -502,7 +602,7 @@ export function RecipeEditorModal({
                   required
                   value={stepInstruction}
                   onChange={(e) => setStepInstruction(e.target.value)}
-                  placeholder="Hướng dẫn bước tiếp theo (tự động đánh stepNumber)..."
+                  placeholder="Nhập hướng dẫn cho bước nấu..."
                   className="w-full rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-2 text-xs"
                 />
                 <ImageUploader
@@ -510,7 +610,7 @@ export function RecipeEditorModal({
                   folder="steps"
                   value={stepImageUrl}
                   onChange={setStepImageUrl}
-                  placeholder="Step image URL (optional)"
+                  placeholder="Đường dẫn ảnh minh họa (không bắt buộc)"
                   compact
                 />
                 <div className="flex justify-end">
@@ -528,41 +628,101 @@ export function RecipeEditorModal({
                 {steps.map((step, index) => (
                   <li
                     key={step.id}
-                    className="flex items-start justify-between gap-3 rounded-2xl border border-[#E6DDD0] bg-white p-4"
+                    className="rounded-2xl border border-[#E6DDD0] bg-white p-4"
                   >
-                    <div className="flex items-start gap-3">
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#F2ECE1] text-xs font-bold text-[#1C1917]">
-                        {step.stepNumber}
-                      </span>
-                      <p className="text-xs leading-relaxed text-[#1C1917]">{step.instruction}</p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1">
-                      <button
-                        type="button"
-                        disabled={index === 0}
-                        onClick={() => void handleMoveStep(index, -1)}
-                        className="rounded-lg p-1 text-[#78716C] hover:bg-[#F2ECE1] disabled:opacity-30 cursor-pointer"
-                        title="Move up"
-                      >
-                        <ArrowUp className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={index === steps.length - 1}
-                        onClick={() => void handleMoveStep(index, 1)}
-                        className="rounded-lg p-1 text-[#78716C] hover:bg-[#F2ECE1] disabled:opacity-30 cursor-pointer"
-                        title="Move down"
-                      >
-                        <ArrowDown className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleDeleteStep(step.id)}
-                        className="rounded-lg p-1 text-[#A8A29E] hover:bg-red-50 hover:text-red-600 cursor-pointer"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
+                    {editingStepId === step.id ? (
+                      <div className="space-y-2.5">
+                        <textarea
+                          rows={2}
+                          value={editStepInstruction}
+                          onChange={(e) => setEditStepInstruction(e.target.value)}
+                          className="w-full rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-2 text-xs"
+                        />
+                        <ImageUploader
+                          label="Step Image (Cloudinary)"
+                          folder="steps"
+                          value={editStepImageUrl}
+                          onChange={setEditStepImageUrl}
+                          compact
+                        />
+                        <div className="flex justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setEditingStepId(null)}
+                            className="rounded-full border border-[#E6DDD0] px-3 py-1 text-xs font-semibold text-[#57534E] cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleSaveEditStep(step.id)}
+                            className="rounded-full bg-[#35684E] px-4 py-1 text-xs font-semibold text-white cursor-pointer"
+                          >
+                            Save Step
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-3">
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#F2ECE1] text-xs font-bold text-[#1C1917]">
+                            {step.stepNumber}
+                          </span>
+                          <div>
+                            <p className="text-xs leading-relaxed text-[#1C1917]">
+                              {step.instruction}
+                            </p>
+                            {step.imageUrl &&
+                              !step.imageUrl.includes('res.cloudinary.com/demo/') && (
+                                <img
+                                  src={step.imageUrl}
+                                  alt={`Step ${step.stepNumber}`}
+                                  className="mt-2 h-16 w-24 rounded-lg border border-[#E6DDD0] object-cover"
+                                />
+                              )}
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingStepId(step.id);
+                              setEditStepInstruction(step.instruction);
+                              setEditStepImageUrl(step.imageUrl ?? '');
+                            }}
+                            className="rounded-lg p-1 text-[#78716C] hover:bg-[#F2ECE1] hover:text-[#1C1917] cursor-pointer"
+                            title="Edit step"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={index === 0}
+                            onClick={() => void handleMoveStep(index, -1)}
+                            className="rounded-lg p-1 text-[#78716C] hover:bg-[#F2ECE1] disabled:opacity-30 cursor-pointer"
+                            title="Move up"
+                          >
+                            <ArrowUp className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={index === steps.length - 1}
+                            onClick={() => void handleMoveStep(index, 1)}
+                            className="rounded-lg p-1 text-[#78716C] hover:bg-[#F2ECE1] disabled:opacity-30 cursor-pointer"
+                            title="Move down"
+                          >
+                            <ArrowDown className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteStep(step.id)}
+                            className="rounded-lg p-1 text-[#A8A29E] hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </li>
                 ))}
               </ol>

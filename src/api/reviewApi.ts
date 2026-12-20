@@ -26,6 +26,11 @@ export const reviewApi = {
     return data;
   },
 
+  async getByUser(userId: string): Promise<Review[]> {
+    const { data } = await axiosClient.get<Review[]>(`/reviews/user/${userId}`);
+    return data;
+  },
+
   async update(
     id: string,
     payload: { userId: string; rating?: number; comment?: string | null },

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowRight,
   Clock,
@@ -8,6 +8,7 @@ import {
   Search,
   SlidersHorizontal,
   Users,
+  X,
 } from 'lucide-react';
 import { bookmarkApi, categoryApi, getErrorMessage, recipeApi } from '../api';
 import { RecipeCard } from '../components/RecipeCard';
@@ -29,6 +30,8 @@ const REGIONS = [
 export function LandingPage() {
   const { t } = useLanguage();
   const { currentUser } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedTag = searchParams.get('tag')?.trim() ?? '';
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [topRecipes, setTopRecipes] = useState<Recipe[]>([]);
@@ -117,6 +120,7 @@ export function LandingPage() {
     return await recipeApi.search({
       keyword: keyword || undefined,
       category: selectedCategory || undefined,
+      tag: selectedTag || undefined,
       difficulty: difficulty || undefined,
       region: region || undefined,
       minCookingTime,
@@ -126,7 +130,7 @@ export function LandingPage() {
       page,
       limit: 9,
     });
-  }, [keyword, selectedCategory, timeFilter, difficulty, region, sortBy, page]);
+  }, [keyword, selectedCategory, selectedTag, timeFilter, difficulty, region, sortBy, page]);
 
   const loadFeed = useCallback(async () => {
     setLoading(true);
@@ -188,6 +192,11 @@ export function LandingPage() {
     setSearchInput('');
     setKeyword('');
     setSelectedCategory('');
+    if (selectedTag) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('tag');
+      setSearchParams(next);
+    }
     setTimeFilter('');
     setDifficulty('');
     setRegion('');
@@ -195,8 +204,21 @@ export function LandingPage() {
     setPage(1);
   };
 
+  const clearTag = () => {
+    const next = new URLSearchParams(searchParams);
+    next.delete('tag');
+    setSearchParams(next);
+    setPage(1);
+  };
+
   const hasActiveFilters = Boolean(
-    keyword || selectedCategory || timeFilter || difficulty || region || sortBy !== 'latest',
+    keyword ||
+      selectedCategory ||
+      selectedTag ||
+      timeFilter ||
+      difficulty ||
+      region ||
+      sortBy !== 'latest',
   );
 
   const featuredRecipe = topRecipes[0] ?? feed.items[0] ?? null;
@@ -390,6 +412,20 @@ export function LandingPage() {
             <option value="cookingTime">{t.home.sortFastest}</option>
           </select>
 
+          {selectedTag && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#C84B31] px-3 py-1 text-xs font-semibold text-white">
+              #{selectedTag}
+              <button
+                type="button"
+                onClick={clearTag}
+                aria-label="Clear tag filter"
+                className="rounded-full p-0.5 hover:bg-white/20 cursor-pointer"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </span>
+          )}
+
           {hasActiveFilters && (
             <button
               type="button"
@@ -443,7 +479,21 @@ export function LandingPage() {
               {t.home.emptyTitle}
             </h3>
             <p className="mt-2 text-sm text-[#78716C]">{t.home.emptyHint}</p>
-            {hasActiveFilters && (
+            {selectedTag && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#C84B31] px-3 py-1 text-xs font-semibold text-white">
+              #{selectedTag}
+              <button
+                type="button"
+                onClick={clearTag}
+                aria-label="Clear tag filter"
+                className="rounded-full p-0.5 hover:bg-white/20 cursor-pointer"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </span>
+          )}
+
+          {hasActiveFilters && (
               <button
                 type="button"
                 onClick={resetFilters}
