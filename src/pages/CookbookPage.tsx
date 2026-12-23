@@ -174,7 +174,7 @@ export function CookbookPage() {
                   </button>
                 </div>
 
-                <label className="mt-4 block text-[11px] font-semibold uppercase tracking-wider text-[#78716C]">
+                <label className="mt-4 block text-[13px] font-semibold uppercase tracking-wider text-[#78716C]">
                   {t.cookbook.personalNote}
                 </label>
                 <textarea

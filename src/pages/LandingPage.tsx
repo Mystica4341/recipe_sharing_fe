@@ -365,7 +365,7 @@ export function LandingPage() {
 
             {searchFocused && searchSuggestions.length > 0 && (
               <div className="absolute left-0 right-0 z-30 mt-2 overflow-hidden rounded-2xl border border-[#E6DDD0] bg-white shadow-xl">
-                <p className="border-b border-[#F2ECE1] bg-[#FAF7F2] px-4 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#78716C]">
+                <p className="border-b border-[#F2ECE1] bg-[#FAF7F2] px-4 py-1.5 text-[12px] font-semibold uppercase tracking-wider text-[#78716C]">
                   {lang === 'vi' ? 'Gợi ý từ Từ điển Nguyên liệu' : 'Ingredient Suggestions'}
                 </p>
                 <ul className="divide-y divide-[#F2ECE1]">
@@ -383,7 +383,7 @@ export function LandingPage() {
                       >
                         <span className="font-semibold text-[#1C1917]">{item.name}</span>
                         {item.category && (
-                          <span className="rounded-full bg-[#F2ECE1] px-2 py-0.5 text-[10px] font-medium text-[#57534E]">
+                          <span className="rounded-full bg-[#F2ECE1] px-2 py-0.5 text-[12px] font-medium text-[#57534E]">
                             {item.category}
                           </span>
                         )}
@@ -411,7 +411,7 @@ export function LandingPage() {
                 />
               </div>
               <div className="p-5">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#C84B31]">
+                <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold uppercase tracking-wider text-[#C84B31]">
                   <Flame className="h-3.5 w-3.5" />
                   {t.home.featuredLabel}
                 </span>
@@ -476,7 +476,7 @@ export function LandingPage() {
                     loading="lazy"
                     className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                   />
-                  <span className="absolute left-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#1C1917]/90 text-[10px] font-bold text-[#FAF7F2]">
+                  <span className="absolute left-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#1C1917]/90 text-[12px] font-bold text-[#FAF7F2]">
                     {index + 1}
                   </span>
                 </div>
@@ -484,7 +484,7 @@ export function LandingPage() {
                   <p className="line-clamp-2 font-editorial text-sm font-semibold leading-snug text-[#1C1917] transition group-hover:text-[#C84B31]">
                     {rec.title}
                   </p>
-                  <div className="mt-2 flex flex-wrap items-center gap-2.5 text-[11px] text-[#78716C]">
+                  <div className="mt-2 flex flex-wrap items-center gap-2.5 text-[13px] text-[#78716C]">
                     <span className="inline-flex items-center gap-0.5">
                       <Eye className="h-3 w-3 text-[#C84B31]" />
                       {rec.viewCount}

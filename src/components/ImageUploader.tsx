@@ -83,7 +83,7 @@ export function ImageUploader({
           {pendingFile && (
             <span
               data-testid={`image-pending-badge-${folder}`}
-              className="inline-flex items-center gap-1 rounded-full bg-[#F8EBDF] px-2 py-0.5 text-[10px] font-semibold text-[#9A421C]"
+              className="inline-flex items-center gap-1 rounded-full bg-[#F8EBDF] px-2 py-0.5 text-[12px] font-semibold text-[#9A421C]"
             >
               <Clock className="h-3 w-3" />
               {lang === 'vi' ? 'Chờ lưu' : 'Pending save'}
@@ -100,7 +100,7 @@ export function ImageUploader({
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
-          className="inline-flex items-center gap-1.5 rounded-full border border-[#D9CEBE] bg-[#FAF7F2] px-3 py-1 text-[11px] font-semibold text-[#1C1917] transition hover:border-[#C84B31] hover:text-[#C84B31] cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded-full border border-[#D9CEBE] bg-[#FAF7F2] px-3 py-1 text-[13px] font-semibold text-[#1C1917] transition hover:border-[#C84B31] hover:text-[#C84B31] cursor-pointer"
         >
           <Upload className="h-3.5 w-3.5 text-[#C84B31]" />
           {pendingFile
@@ -162,7 +162,7 @@ export function ImageUploader({
             className="w-full rounded-xl border border-[#E6DDD0] bg-white px-3 py-2 text-xs text-[#1C1917] placeholder:text-[#A8A29E] focus:border-[#C84B31] focus:outline-none"
           />
           {pendingFile && (
-            <p className="text-[11px] text-[#78716C]">
+            <p className="text-[13px] text-[#78716C]">
               {pendingFile.name} · {(pendingFile.size / 1024).toFixed(0)} KB —{' '}
               {lang === 'vi'
                 ? 'chỉ tải lên Cloudinary khi bạn bấm Lưu.'
@@ -172,7 +172,7 @@ export function ImageUploader({
         </div>
       </div>
 
-      {error && <p className="text-[11px] font-medium text-red-600">{error}</p>}
+      {error && <p className="text-[13px] font-medium text-red-600">{error}</p>}
     </div>
   );
 }

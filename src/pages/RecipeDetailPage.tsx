@@ -908,7 +908,7 @@ export function RecipeDetailPage() {
                 {t.nav.admin}
               </Link>
               <span
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                className={`rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${
                   statusStyles[recipe.status] ?? 'bg-[#F2ECE1] text-[#57534E]'
                 }`}
               >
@@ -1025,7 +1025,7 @@ export function RecipeDetailPage() {
             <div className="space-y-4 rounded-3xl border border-[#C84B31]/30 bg-white p-5">
               {/* Categories + Region */}
               <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#78716C]">
+                <label className="block text-[13px] font-semibold uppercase tracking-wider text-[#78716C]">
                   {lang === 'vi' ? 'Danh mục & Vùng miền' : 'Categories & Region'}
                 </label>
                 <div className="mt-2 flex flex-wrap gap-1.5">
@@ -1058,7 +1058,7 @@ export function RecipeDetailPage() {
 
               {/* Title */}
               <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#78716C]">
+                <label className="block text-[13px] font-semibold uppercase tracking-wider text-[#78716C]">
                   {lang === 'vi' ? 'Tên công thức' : 'Recipe Title'}
                 </label>
                 <input
@@ -1071,7 +1071,7 @@ export function RecipeDetailPage() {
 
               {/* Description */}
               <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#78716C]">
+                <label className="block text-[13px] font-semibold uppercase tracking-wider text-[#78716C]">
                   {lang === 'vi' ? 'Mô tả ngắn' : 'Description'}
                 </label>
                 <textarea
@@ -1085,7 +1085,7 @@ export function RecipeDetailPage() {
               {/* Meta stats inline */}
               <div className="grid grid-cols-3 gap-2.5 border-y border-[#F2ECE1] py-3">
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#78716C]">
+                  <label className="block text-[13px] font-semibold text-[#78716C]">
                     {t.home.filterTime} ({t.recipe.mins})
                   </label>
                   <input
@@ -1097,7 +1097,7 @@ export function RecipeDetailPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#78716C]">
+                  <label className="block text-[13px] font-semibold text-[#78716C]">
                     {t.recipe.servings}
                   </label>
                   <input
@@ -1109,7 +1109,7 @@ export function RecipeDetailPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#78716C]">
+                  <label className="block text-[13px] font-semibold text-[#78716C]">
                     {t.home.filterDifficulty}
                   </label>
                   <select
@@ -1126,7 +1126,7 @@ export function RecipeDetailPage() {
 
               {/* Video URL */}
               <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#78716C]">
+                <label className="block text-[13px] font-semibold uppercase tracking-wider text-[#78716C]">
                   {lang === 'vi' ? 'Đường dẫn Video (YouTube / Vimeo)' : 'Video URL (YouTube / Vimeo)'}
                 </label>
                 <input
@@ -1144,7 +1144,7 @@ export function RecipeDetailPage() {
 
               {/* Tags */}
               <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#78716C]">
+                <label className="block text-[13px] font-semibold uppercase tracking-wider text-[#78716C]">
                   {lang === 'vi' ? 'Thẻ (Tags)' : 'Tags'}
                 </label>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -1217,11 +1217,11 @@ export function RecipeDetailPage() {
                       <span className="truncate text-sm font-semibold text-[#1C1917] transition group-hover:text-[#C84B31]">
                         {recipe.author.displayName}
                       </span>
-                      <span className="rounded-full bg-[#F8EBDF] px-2 py-0.5 text-[10px] font-bold text-[#C84B31]">
+                      <span className="rounded-full bg-[#F8EBDF] px-2 py-0.5 text-[12px] font-bold text-[#C84B31]">
                         {recipe.author.role}
                       </span>
                     </div>
-                    <p className="text-[11px] text-[#78716C]">
+                    <p className="text-[13px] text-[#78716C]">
                       @{recipe.author.username} ·{' '}
                       {lang === 'vi' ? 'Xem các món của tác giả →' : 'View author recipes →'}
                     </p>
@@ -1429,7 +1429,7 @@ export function RecipeDetailPage() {
                       type="button"
                       onClick={resetIngredientChecklist}
                       title={lang === 'vi' ? 'Đặt lại dấu tích' : 'Reset checklist'}
-                      className="inline-flex items-center gap-1 rounded-full border border-[#E6DDD0] bg-[#FAF7F2] px-2 py-0.5 text-[11px] font-medium text-[#78716C] transition hover:border-[#C84B31] hover:text-[#C84B31] cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-full border border-[#E6DDD0] bg-[#FAF7F2] px-2 py-0.5 text-[13px] font-medium text-[#78716C] transition hover:border-[#C84B31] hover:text-[#C84B31] cursor-pointer"
                     >
                       <RotateCcw className="h-3 w-3" />
                       {lang === 'vi' ? 'Đặt lại' : 'Reset'}
@@ -1637,7 +1637,7 @@ export function RecipeDetailPage() {
                     type="button"
                     onClick={resetStepChecklist}
                     title={lang === 'vi' ? 'Đặt lại tiến độ' : 'Reset progress'}
-                    className="inline-flex items-center gap-1 rounded-full border border-[#E6DDD0] bg-[#FAF7F2] px-2 py-0.5 text-[11px] font-medium text-[#78716C] transition hover:border-[#C84B31] hover:text-[#C84B31] cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-full border border-[#E6DDD0] bg-[#FAF7F2] px-2 py-0.5 text-[13px] font-medium text-[#78716C] transition hover:border-[#C84B31] hover:text-[#C84B31] cursor-pointer"
                   >
                     <RotateCcw className="h-3 w-3" />
                     {lang === 'vi' ? 'Đặt lại' : 'Reset'}
@@ -1671,7 +1671,7 @@ export function RecipeDetailPage() {
             >
               <div className="flex flex-wrap items-center gap-2">
                 <div className="w-44">
-                  <label className="block text-[11px] font-semibold text-[#57534E]">
+                  <label className="block text-[13px] font-semibold text-[#57534E]">
                     {lang === 'vi' ? 'Ký hiệu bước (tùy chọn)' : 'Step label (optional)'}
                   </label>
                   <input
@@ -1683,7 +1683,7 @@ export function RecipeDetailPage() {
                   />
                 </div>
                 {insertAfterStepId && (
-                  <span className="mt-4 inline-flex items-center gap-1 rounded-full bg-[#F8EBDF] px-3 py-1 text-[11px] font-semibold text-[#C84B31]">
+                  <span className="mt-4 inline-flex items-center gap-1 rounded-full bg-[#F8EBDF] px-3 py-1 text-[13px] font-semibold text-[#C84B31]">
                     <CornerDownRight className="h-3 w-3" />
                     {lang === 'vi' ? `Thêm bước nhỏ (${newStepLabel})` : `Sub-step (${newStepLabel})`}
                     <button
@@ -1831,7 +1831,7 @@ export function RecipeDetailPage() {
                           <button
                             type="button"
                             onClick={() => handlePrepareSubStep(step)}
-                            className="inline-flex items-center gap-0.5 rounded-lg border border-[#E6DDD0] px-2 py-1 text-[11px] font-semibold text-[#C84B31] hover:bg-[#FFF9F6] cursor-pointer"
+                            className="inline-flex items-center gap-0.5 rounded-lg border border-[#E6DDD0] px-2 py-1 text-[13px] font-semibold text-[#C84B31] hover:bg-[#FFF9F6] cursor-pointer"
                           >
                             <CornerDownRight className="h-3 w-3" />
                             {lang === 'vi' ? 'Bước nhỏ' : 'Sub'}
@@ -2141,7 +2141,7 @@ export function RecipeDetailPage() {
                       {rev.comment && (
                         <p className="mt-2 text-sm leading-relaxed text-[#57534E]">{rev.comment}</p>
                       )}
-                      <p className="mt-2 text-[11px] text-[#A8A29E]">
+                      <p className="mt-2 text-[13px] text-[#A8A29E]">
                         {new Date(rev.createdAt).toLocaleDateString()}
                       </p>
                     </>

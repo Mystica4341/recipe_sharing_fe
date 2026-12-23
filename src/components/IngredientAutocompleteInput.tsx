@@ -83,10 +83,10 @@ export function IngredientAutocompleteInput({
                 <div className="min-w-0">
                   <span className="font-semibold text-[#1C1917]">{item.name}</span>
                   {item.category && (
-                    <span className="ml-2 text-[10px] text-[#78716C]">{item.category}</span>
+                    <span className="ml-2 text-[12px] text-[#78716C]">{item.category}</span>
                   )}
                 </div>
-                <span className="shrink-0 rounded-full bg-[#F2ECE1] px-2 py-0.5 text-[10px] font-semibold text-[#57534E]">
+                <span className="shrink-0 rounded-full bg-[#F2ECE1] px-2 py-0.5 text-[12px] font-semibold text-[#57534E]">
                   {item.defaultUnit}
                 </span>
               </button>

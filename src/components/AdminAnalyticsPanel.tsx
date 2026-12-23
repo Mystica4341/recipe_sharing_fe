@@ -170,7 +170,7 @@ export function AdminAnalyticsPanel({
                     title={`${point.date}: ${point.tokens.toLocaleString()} tokens (${point.calls} calls)`}
                     className="group flex h-full flex-1 flex-col items-center justify-end gap-1.5"
                   >
-                    <span className="text-[10px] font-semibold text-[#78716C] opacity-0 transition group-hover:opacity-100">
+                    <span className="text-[12px] font-semibold text-[#78716C] opacity-0 transition group-hover:opacity-100">
                       {point.tokens > 0 ? point.tokens : ''}
                     </span>
                     <div className="flex w-full flex-1 items-end justify-center">
@@ -183,7 +183,7 @@ export function AdminAnalyticsPanel({
                         style={{ height: `${pct}%` }}
                       />
                     </div>
-                    <span className="text-[10px] text-[#78716C]">{shortDate}</span>
+                    <span className="text-[12px] text-[#78716C]">{shortDate}</span>
                   </div>
                 );
               })}
@@ -200,7 +200,7 @@ export function AdminAnalyticsPanel({
             <h2 className="font-editorial text-xl font-semibold text-[#1C1917]">
               {t.admin.topViewedTitle}
             </h2>
-            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#78716C]">
+            <span className="inline-flex items-center gap-1 text-[13px] font-medium text-[#78716C]">
               <Eye className="h-3.5 w-3.5 text-[#C84B31]" />
               {lang === 'vi' ? 'Tổng tích lũy' : 'All-time'}
             </span>
@@ -248,7 +248,7 @@ export function AdminAnalyticsPanel({
                 ? 'Top 5 Công thức được lưu nhiều nhất'
                 : 'Top 5 Most Bookmarked Recipes'}
             </h2>
-            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#35684E]">
+            <span className="inline-flex items-center gap-1 text-[13px] font-medium text-[#35684E]">
               <Bookmark className="h-3.5 w-3.5" />
               {rangeOptions.find((o) => o.value === range)?.label}
             </span>

@@ -245,7 +245,7 @@ test.describe('Recipe Sharing Platform — Live Edge E2E (Guest & JWT Auth)', ()
 
     // Footer renders dark editorial 4-column layout with GitHub link & Back to top (no contact email)
     const footer = page.locator('footer');
-    await expect(footer.getByRole('link', { name: 'Mã nguồn trên GitHub' })).toBeVisible();
+    await expect(footer.getByRole('link', { name: 'GitHub' })).toBeVisible();
     await expect(footer.getByRole('button', { name: 'Lên đầu trang' })).toBeVisible();
     await expect(footer.getByText(/@bepnha\.dev/i)).toHaveCount(0);
 

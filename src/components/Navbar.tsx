@@ -198,7 +198,7 @@ export function Navbar() {
             <span className="font-editorial text-xl font-bold leading-none tracking-tight text-[#1C1917]">
               {t.brand}
             </span>
-            <span className="hidden text-[11px] text-[#78716C] sm:block">
+            <span className="hidden text-[13px] text-[#78716C] sm:block">
               {t.brandTagline}
             </span>
           </div>
@@ -263,7 +263,7 @@ export function Navbar() {
               >
                 <Bell className="h-4 w-4" />
                 {visibleUnreadCount > 0 && (
-                  <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#C84B31] px-1 text-[10px] font-bold text-white">
+                  <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#C84B31] px-1 text-[12px] font-bold text-white">
                     {visibleUnreadCount}
                   </span>
                 )}
@@ -313,7 +313,7 @@ export function Navbar() {
                               {item.message}
                             </p>
                             {target && (
-                              <span className="mt-1.5 inline-block text-[11px] font-semibold text-[#C84B31]">
+                              <span className="mt-1.5 inline-block text-[13px] font-semibold text-[#C84B31]">
                                 {lang === 'vi' ? 'Xem chi tiết →' : 'View details →'}
                               </span>
                             )}
@@ -352,7 +352,7 @@ export function Navbar() {
                     className="h-7 w-7 rounded-full object-cover"
                   />
                 ) : (
-                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#1C1917] text-[11px] font-bold text-[#FAF7F2]">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#1C1917] text-[13px] font-bold text-[#FAF7F2]">
                     {getUserInitials(currentUser.displayName)}
                   </span>
                 )}
@@ -527,7 +527,7 @@ export function Navbar() {
                     {t.nav.notifications}
                   </span>
                   {visibleUnreadCount > 0 && (
-                    <span className="rounded-full bg-[#C84B31] px-2 py-0.5 text-[11px] font-bold text-white">
+                    <span className="rounded-full bg-[#C84B31] px-2 py-0.5 text-[13px] font-bold text-white">
                       {visibleUnreadCount}
                     </span>
                   )}

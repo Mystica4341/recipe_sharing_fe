@@ -256,11 +256,11 @@ export function UserDetailModal({
                 <h2 className="font-editorial truncate text-xl font-semibold text-[#1C1917]">
                   {targetUser.displayName}
                 </h2>
-                <span className="rounded-full bg-[#F8EBDF] px-2.5 py-0.5 text-[11px] font-semibold text-[#C84B31]">
+                <span className="rounded-full bg-[#F8EBDF] px-2.5 py-0.5 text-[13px] font-semibold text-[#C84B31]">
                   {targetUser.role}
                 </span>
                 <span
-                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                  className={`rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${
                     statusStyles[targetUser.status] ?? 'bg-[#F2ECE1] text-[#57534E]'
                   }`}
                 >
@@ -292,7 +292,7 @@ export function UserDetailModal({
                 <p className="font-editorial text-base font-bold leading-none text-[#1C1917]">
                   {bookmarksCount ?? '—'}
                 </p>
-                <p className="mt-0.5 text-[10px] text-[#78716C]">{t.profile.savedRecipesStat}</p>
+                <p className="mt-0.5 text-[12px] text-[#78716C]">{t.profile.savedRecipesStat}</p>
               </div>
             </div>
             <div className="flex items-center gap-2.5 rounded-2xl border border-[#F2ECE1] bg-[#FAF7F2] px-3 py-2">
@@ -301,7 +301,7 @@ export function UserDetailModal({
                 <p className="font-editorial text-base font-bold leading-none text-[#1C1917]">
                   {reviewsCount ?? '—'}
                 </p>
-                <p className="mt-0.5 text-[10px] text-[#78716C]">{t.profile.reviewsStat}</p>
+                <p className="mt-0.5 text-[12px] text-[#78716C]">{t.profile.reviewsStat}</p>
               </div>
             </div>
             <div className="flex items-center gap-2.5 rounded-2xl border border-[#F2ECE1] bg-[#FAF7F2] px-3 py-2">
@@ -310,7 +310,7 @@ export function UserDetailModal({
                 <p className="font-editorial text-base font-bold leading-none text-[#1C1917]">
                   {authoredRecipesCount}
                 </p>
-                <p className="mt-0.5 text-[10px] text-[#78716C]">
+                <p className="mt-0.5 text-[12px] text-[#78716C]">
                   {lang === 'vi' ? 'Công thức đã tạo' : 'Recipes created'}
                 </p>
               </div>
@@ -370,7 +370,7 @@ export function UserDetailModal({
           {modalTab === 'profile' && (
             <div className="space-y-4">
               {/* Meta info strip */}
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 rounded-2xl border border-[#E6DDD0] bg-white px-4 py-2.5 text-[11px] text-[#78716C]">
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 rounded-2xl border border-[#E6DDD0] bg-white px-4 py-2.5 text-[13px] text-[#78716C]">
                 <span className="inline-flex items-center gap-1">
                   <Mail className="h-3.5 w-3.5 text-[#C84B31]" />
                   {targetUser.email}
@@ -379,7 +379,7 @@ export function UserDetailModal({
                   <Calendar className="h-3.5 w-3.5 text-[#C84B31]" />
                   {t.profile.joinedLabel} {new Date(targetUser.createdAt).toLocaleDateString()}
                 </span>
-                <span className="font-mono text-[10px] text-[#A8A29E]">
+                <span className="font-mono text-[12px] text-[#A8A29E]">
                   ID: {targetUser.id.slice(0, 8)}…
                 </span>
               </div>
@@ -457,7 +457,7 @@ export function UserDetailModal({
 
                 {!isSelf && (
                   <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F2ECE1] pt-3">
-                    <span className="text-[11px] text-[#78716C]">
+                    <span className="text-[13px] text-[#78716C]">
                       {lang === 'vi' ? 'Hành động tài khoản' : 'Account moderation'}
                     </span>
                     <div className="flex flex-wrap gap-2">

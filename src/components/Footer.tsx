@@ -27,7 +27,7 @@ export function Footer() {
                 <span className="font-editorial text-xl font-bold leading-none tracking-tight text-[#FAF7F2]">
                   {t.brand}
                 </span>
-                <span className="mt-1 text-[11px] text-[#A8A29E]">{t.brandTagline}</span>
+                <span className="mt-1 text-[13px] text-[#A8A29E]">{t.brandTagline}</span>
               </div>
             </Link>
             <p className="mt-4 max-w-xs text-xs leading-relaxed text-[#A8A29E]">

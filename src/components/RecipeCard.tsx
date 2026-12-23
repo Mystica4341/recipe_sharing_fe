@@ -33,7 +33,7 @@ export function RecipeCard({ recipe, bookmarked = false, onToggleBookmark }: Rec
 
         {/* Category pill */}
         {recipe.categories[0] && (
-          <span className="absolute left-3 top-3 rounded-full bg-[#FAF7F2]/95 px-2.5 py-1 text-[11px] font-semibold tracking-wide text-[#1C1917] backdrop-blur-xs">
+          <span className="absolute left-3 top-3 rounded-full bg-[#FAF7F2]/95 px-2.5 py-1 text-[13px] font-semibold tracking-wide text-[#1C1917] backdrop-blur-xs">
             {recipe.categories[0]}
           </span>
         )}

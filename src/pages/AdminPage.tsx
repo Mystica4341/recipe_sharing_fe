@@ -378,7 +378,7 @@ export function AdminPage() {
     };
     return (
       <span
-        className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+        className={`rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${
           styles[status] ?? 'bg-[#F2ECE1] text-[#57534E]'
         }`}
       >
@@ -792,7 +792,7 @@ export function AdminPage() {
                                 </span>
                               </p>
                               <div className="mt-1 flex items-center gap-2">
-                                <span className="text-[11px] font-semibold text-[#C84B31]">
+                                <span className="text-[13px] font-semibold text-[#C84B31]">
                                   {u.role}
                                 </span>
                                 {statusBadge(u.status)}
@@ -816,7 +816,7 @@ export function AdminPage() {
                                 onChange={(e) =>
                                   void handleChangeUserRole(u.id, e.target.value as UserRole)
                                 }
-                                className="rounded-lg border border-[#E6DDD0] bg-[#FAF7F2] px-2 py-1 text-[11px] font-semibold text-[#1C1917]"
+                                className="rounded-lg border border-[#E6DDD0] bg-[#FAF7F2] px-2 py-1 text-[13px] font-semibold text-[#1C1917]"
                               >
                                 <option value="USER">USER</option>
                                 <option value="CHEF">CHEF</option>

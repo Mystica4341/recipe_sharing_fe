@@ -251,7 +251,7 @@ export function AdminTaxonomyPanel({
                       <span className="font-semibold text-[#1C1917]">{cat.name}</span>
                       <span className="ml-2 text-xs text-[#78716C]">/{cat.slug}</span>
                       {cat.description && (
-                        <p className="truncate text-[11px] text-[#78716C]">{cat.description}</p>
+                        <p className="truncate text-[13px] text-[#78716C]">{cat.description}</p>
                       )}
                     </div>
                     <div className="flex shrink-0 items-center gap-1">

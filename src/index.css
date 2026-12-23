@@ -11,6 +11,26 @@
   --color-herb: #35684E;
   --color-ink: #1C1917;
   --color-muted: #57534E;
+
+  /* Global Typography Scale (+1 step across all text-* utilities) */
+  --text-xs: 0.875rem;
+  --text-xs--line-height: 1.25rem;
+  --text-sm: 1rem;
+  --text-sm--line-height: 1.5rem;
+  --text-base: 1.125rem;
+  --text-base--line-height: 1.75rem;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.75rem;
+  --text-xl: 1.5rem;
+  --text-xl--line-height: 2rem;
+  --text-2xl: 1.875rem;
+  --text-2xl--line-height: 2.25rem;
+  --text-3xl: 2.25rem;
+  --text-3xl--line-height: 2.5rem;
+  --text-4xl: 2.75rem;
+  --text-4xl--line-height: 1.15;
+  --text-5xl: 3.375rem;
+  --text-5xl--line-height: 1.1;
 }
 
 @layer base {
@@ -19,6 +39,11 @@
     background-color: var(--color-cream);
     color: var(--color-ink);
     scroll-behavior: smooth;
+  }
+
+  body {
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
   }
 
   h1, h2, h3, .font-editorial {

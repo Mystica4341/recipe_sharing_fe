@@ -197,10 +197,10 @@ export function NotificationsPage() {
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     {!notif.isRead && <span className="h-2 w-2 rounded-full bg-[#C84B31]" />}
-                    <span className="rounded-full bg-[#F2ECE1] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#57534E]">
+                    <span className="rounded-full bg-[#F2ECE1] px-2.5 py-0.5 text-[12px] font-semibold uppercase tracking-wide text-[#57534E]">
                       {notif.type.replaceAll('_', ' ')}
                     </span>
-                    <span className="text-[11px] text-[#A8A29E]">
+                    <span className="text-[13px] text-[#A8A29E]">
                       {new Date(notif.createdAt).toLocaleString()}
                     </span>
                   </div>

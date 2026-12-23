@@ -98,7 +98,7 @@ export function AiChefChatbox({
             <h3 className="font-sans text-sm font-semibold leading-tight text-white">
               {t.ai.title}
             </h3>
-            <p className="truncate text-[11px] text-[#D6CBBC]">
+            <p className="truncate text-[13px] text-[#D6CBBC]">
               {t.ai.contextBadge}: {recipe.title}
             </p>
           </div>
@@ -150,7 +150,7 @@ export function AiChefChatbox({
             type="button"
             disabled={thinking}
             onClick={() => void sendMessage(prompt)}
-            className="shrink-0 rounded-full border border-[#E6DDD0] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-medium text-[#57534E] transition hover:border-[#C84B31] hover:text-[#C84B31] disabled:opacity-50 cursor-pointer"
+            className="shrink-0 rounded-full border border-[#E6DDD0] bg-[#FAF7F2] px-2.5 py-1 text-[13px] font-medium text-[#57534E] transition hover:border-[#C84B31] hover:text-[#C84B31] disabled:opacity-50 cursor-pointer"
           >
             {prompt}
           </button>

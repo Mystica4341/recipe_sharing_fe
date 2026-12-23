@@ -222,10 +222,10 @@ export function ProfilePage() {
             <p className="mt-0.5 text-xs text-[#A8A29E]">{currentUser.email}</p>
 
             <div className="mt-3 flex items-center justify-center gap-2">
-              <span className="rounded-full bg-[#F8EBDF] px-3 py-0.5 text-[11px] font-semibold text-[#C84B31]">
+              <span className="rounded-full bg-[#F8EBDF] px-3 py-0.5 text-[13px] font-semibold text-[#C84B31]">
                 {currentUser.role}
               </span>
-              <span className="inline-flex items-center gap-1 text-[11px] text-[#78716C]">
+              <span className="inline-flex items-center gap-1 text-[13px] text-[#78716C]">
                 <Calendar className="h-3 w-3" />
                 {t.profile.joinedLabel} {new Date(currentUser.createdAt).toLocaleDateString()}
               </span>
@@ -247,7 +247,7 @@ export function ProfilePage() {
                 <p className="font-editorial mt-1 text-xl font-bold text-[#1C1917]">
                   {bookmarksCount}
                 </p>
-                <p className="text-[11px] text-[#78716C]">{t.profile.savedRecipesStat}</p>
+                <p className="text-[13px] text-[#78716C]">{t.profile.savedRecipesStat}</p>
               </Link>
               <button
                 type="button"
@@ -258,7 +258,7 @@ export function ProfilePage() {
                 <p className="font-editorial mt-1 text-xl font-bold text-[#1C1917]">
                   {myReviews.length}
                 </p>
-                <p className="text-[11px] text-[#78716C]">{t.profile.reviewsStat}</p>
+                <p className="text-[13px] text-[#78716C]">{t.profile.reviewsStat}</p>
               </button>
             </div>
           </div>
@@ -467,7 +467,7 @@ export function ProfilePage() {
                               {rev.comment}
                             </p>
                           )}
-                          <p className="mt-1.5 text-[11px] text-[#A8A29E]">
+                          <p className="mt-1.5 text-[13px] text-[#A8A29E]">
                             {new Date(rev.createdAt).toLocaleDateString()}
                           </p>
                         </div>

@@ -806,7 +806,7 @@ export function RecipeEditorModal({
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="w-44">
-                    <label className="block text-[11px] font-semibold text-[#57534E]">
+                    <label className="block text-[13px] font-semibold text-[#57534E]">
                       {lang === 'vi' ? 'Ký hiệu bước (tùy chọn)' : 'Step label (optional)'}
                     </label>
                     <input
@@ -819,7 +819,7 @@ export function RecipeEditorModal({
                   </div>
 
                   {insertAfterStepId && (
-                    <div className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-[#F8EBDF] px-3 py-1 text-[11px] font-semibold text-[#C84B31]">
+                    <div className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-[#F8EBDF] px-3 py-1 text-[13px] font-semibold text-[#C84B31]">
                       <CornerDownRight className="h-3 w-3" />
                       {lang === 'vi'
                         ? `Đang thêm bước nhỏ (${stepLabelInput})`
@@ -967,7 +967,7 @@ export function RecipeEditorModal({
                               <button
                                 type="button"
                                 onClick={() => handlePrepareSubStep(step)}
-                                className="inline-flex items-center gap-0.5 rounded-lg border border-[#E6DDD0] px-2 py-1 text-[11px] font-semibold text-[#C84B31] hover:bg-[#FFF9F6] cursor-pointer"
+                                className="inline-flex items-center gap-0.5 rounded-lg border border-[#E6DDD0] px-2 py-1 text-[13px] font-semibold text-[#C84B31] hover:bg-[#FFF9F6] cursor-pointer"
                                 title={lang === 'vi' ? 'Thêm bước nhỏ' : 'Add sub-step'}
                               >
                                 <CornerDownRight className="h-3 w-3" />
