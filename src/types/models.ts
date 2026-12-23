@@ -43,6 +43,8 @@ export interface Recipe {
   status: RecipeStatus;
   authorId: string;
   viewCount: number;
+  averageRating?: number;
+  reviewCount?: number;
   createdAt: string;
   updatedAt: string;
 }

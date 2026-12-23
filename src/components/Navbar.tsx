@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell,
@@ -9,15 +9,22 @@ import {
   ChevronDown,
   Globe,
   LogOut,
+  Menu,
   RefreshCw,
   Shield,
   User as UserIcon,
+  X,
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
-import { notificationApi } from '../api';
+import { notificationApi, recipeApi } from '../api';
 import type { AppNotification } from '../types/models';
 import { getUserInitials } from '../utils/recipeMedia';
+import {
+  emitNotificationsChanged,
+  onNotificationsChanged,
+  resolveNotificationLink,
+} from '../utils/notificationSync';
 import { AvatarUploadModal } from './AvatarUploadModal';
 
 export function Navbar() {
@@ -32,8 +39,10 @@ export function Navbar() {
 
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [recipeSlugById, setRecipeSlugById] = useState<Map<string, string>>(new Map());
   const [showNotifMenu, setShowNotifMenu] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [showMobileMenu, setShowMobileMenu] = useState(false);
   const [showAvatarModal, setShowAvatarModal] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -43,9 +52,22 @@ export function Navbar() {
   const visibleNotifications = currentUser ? notifications : [];
   const visibleUnreadCount = currentUser ? unreadCount : 0;
 
+  const fetchNotifications = useCallback(async () => {
+    if (!currentUser) return;
+    try {
+      const [list, count] = await Promise.all([
+        notificationApi.getByUser(currentUser.id),
+        notificationApi.countUnread(currentUser.id),
+      ]);
+      setNotifications(list);
+      setUnreadCount(count);
+    } catch {
+      // Silently ignore when backend is offline or token expires
+    }
+  }, [currentUser]);
+
   useEffect(() => {
     if (!currentUser) return;
-
     let cancelled = false;
     const load = async () => {
       try {
@@ -62,10 +84,34 @@ export function Navbar() {
       }
     };
     void load();
+    const unsubscribe = onNotificationsChanged(() => {
+      void fetchNotifications();
+    });
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [currentUser, fetchNotifications]);
+
+  // Lazily resolve recipe IDs -> slugs when notification dropdown opens
+  useEffect(() => {
+    if (!showNotifMenu || recipeSlugById.size > 0) return;
+    let cancelled = false;
+    const loadSlugs = async () => {
+      try {
+        const all = await recipeApi.getAll(false);
+        if (!cancelled) {
+          setRecipeSlugById(new Map(all.map((r) => [r.id, r.slug])));
+        }
+      } catch {
+        // ignore
+      }
+    };
+    void loadSlugs();
     return () => {
       cancelled = true;
     };
-  }, [currentUser]);
+  }, [showNotifMenu, recipeSlugById.size]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -76,20 +122,48 @@ export function Navbar() {
         setShowUserMenu(false);
       }
     };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setShowNotifMenu(false);
+        setShowUserMenu(false);
+        setShowMobileMenu(false);
+      }
+    };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
   }, []);
 
-  const handleMarkAsRead = async (notif: AppNotification) => {
-    if (!currentUser || notif.isRead) return;
-    try {
-      await notificationApi.markAsRead(notif.id, currentUser.id);
-      setNotifications((prev) =>
-        prev.map((item) => (item.id === notif.id ? { ...item, isRead: true } : item)),
-      );
-      setUnreadCount((c) => Math.max(0, c - 1));
-    } catch {
-      // ignore
+  const handleClickNotification = async (notif: AppNotification) => {
+    if (currentUser && !notif.isRead) {
+      try {
+        await notificationApi.markAsRead(notif.id, currentUser.id);
+        setNotifications((prev) =>
+          prev.map((item) => (item.id === notif.id ? { ...item, isRead: true } : item)),
+        );
+        setUnreadCount((c) => Math.max(0, c - 1));
+        emitNotificationsChanged();
+      } catch {
+        // ignore
+      }
+    }
+
+    let target = resolveNotificationLink(notif, recipeSlugById);
+    if (!target && notif.referenceId && notif.type !== 'ACCOUNT_STATUS') {
+      try {
+        const recipe = await recipeApi.getById(notif.referenceId);
+        target = `/recipes/${recipe.slug}`;
+      } catch {
+        // Not a recipe reference
+      }
+    }
+
+    if (target) {
+      setShowNotifMenu(false);
+      navigate(target);
     }
   };
 
@@ -99,6 +173,7 @@ export function Navbar() {
       await notificationApi.markAllAsRead(currentUser.id);
       setNotifications((prev) => prev.map((item) => ({ ...item, isRead: true })));
       setUnreadCount(0);
+      emitNotificationsChanged();
     } catch {
       // ignore
     }
@@ -217,26 +292,34 @@ export function Navbar() {
                         {t.nav.noNotifications}
                       </p>
                     ) : (
-                      visibleNotifications.map((item) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => void handleMarkAsRead(item)}
-                          className={`w-full px-4 py-3 text-left transition hover:bg-[#FAF7F2] cursor-pointer ${
-                            item.isRead ? 'opacity-70' : 'bg-[#FFF9F6]'
-                          }`}
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <p className="text-xs font-semibold text-[#1C1917]">{item.title}</p>
-                            {!item.isRead && (
-                              <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-[#C84B31]" />
+                      visibleNotifications.map((item) => {
+                        const target = resolveNotificationLink(item, recipeSlugById);
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => void handleClickNotification(item)}
+                            className={`w-full px-4 py-3 text-left transition hover:bg-[#FAF7F2] cursor-pointer ${
+                              item.isRead ? 'opacity-70' : 'bg-[#FFF9F6]'
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <p className="text-xs font-semibold text-[#1C1917]">{item.title}</p>
+                              {!item.isRead && (
+                                <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-[#C84B31]" />
+                              )}
+                            </div>
+                            <p className="mt-1 text-xs leading-relaxed text-[#57534E]">
+                              {item.message}
+                            </p>
+                            {target && (
+                              <span className="mt-1.5 inline-block text-[11px] font-semibold text-[#C84B31]">
+                                {lang === 'vi' ? 'Xem chi tiết →' : 'View details →'}
+                              </span>
                             )}
-                          </div>
-                          <p className="mt-1 text-xs leading-relaxed text-[#57534E]">
-                            {item.message}
-                          </p>
-                        </button>
-                      ))
+                          </button>
+                        );
+                      })
                     )}
                   </div>
                   <div className="border-t border-[#F2ECE1] bg-[#FAF7F2] px-4 py-2.5 text-center">
@@ -361,8 +444,122 @@ export function Navbar() {
               {t.nav.signIn}
             </Link>
           )}
+
+          {/* Mobile Hamburger Menu Button (visible to both Guests and Logged-in users) */}
+          <button
+            type="button"
+            onClick={() => setShowMobileMenu((prev) => !prev)}
+            aria-label={lang === 'vi' ? 'Mở menu điều hướng' : 'Toggle navigation menu'}
+            aria-expanded={showMobileMenu}
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E6DDD0] bg-white text-[#1C1917] transition hover:border-[#C84B31] hover:text-[#C84B31] md:hidden cursor-pointer"
+          >
+            {showMobileMenu ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+          </button>
         </div>
       </div>
+
+      {/* Mobile Navigation Drawer */}
+      {showMobileMenu && (
+        <nav
+          aria-label={lang === 'vi' ? 'Điều hướng di động' : 'Mobile navigation'}
+          className="border-t border-[#E6DDD0] bg-white px-4 py-3 shadow-md md:hidden"
+        >
+          <div className="flex flex-col gap-1">
+            <NavLink
+              to="/"
+              end
+              onClick={() => setShowMobileMenu(false)}
+              className={({ isActive }) =>
+                `rounded-xl px-3.5 py-2.5 text-sm font-medium ${
+                  isActive
+                    ? 'bg-[#1C1917] text-[#FAF7F2]'
+                    : 'text-[#1C1917] hover:bg-[#FAF7F2]'
+                }`
+              }
+            >
+              {t.nav.explore}
+            </NavLink>
+            <NavLink
+              to="/cookbook"
+              onClick={() => setShowMobileMenu(false)}
+              className={({ isActive }) =>
+                `flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-medium ${
+                  isActive
+                    ? 'bg-[#1C1917] text-[#FAF7F2]'
+                    : 'text-[#1C1917] hover:bg-[#FAF7F2]'
+                }`
+              }
+            >
+              <Bookmark className="h-4 w-4" />
+              {t.nav.cookbook}
+            </NavLink>
+            {isChefOrAdmin && (
+              <NavLink
+                to="/admin"
+                onClick={() => setShowMobileMenu(false)}
+                className={({ isActive }) =>
+                  `flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-medium ${
+                    isActive
+                      ? 'bg-[#1C1917] text-[#FAF7F2]'
+                      : 'text-[#1C1917] hover:bg-[#FAF7F2]'
+                  }`
+                }
+              >
+                <Shield className="h-4 w-4" />
+                {t.nav.admin}
+              </NavLink>
+            )}
+            {currentUser ? (
+              <>
+                <NavLink
+                  to="/notifications"
+                  onClick={() => setShowMobileMenu(false)}
+                  className={({ isActive }) =>
+                    `flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium ${
+                      isActive
+                        ? 'bg-[#1C1917] text-[#FAF7F2]'
+                        : 'text-[#1C1917] hover:bg-[#FAF7F2]'
+                    }`
+                  }
+                >
+                  <span className="flex items-center gap-2">
+                    <Bell className="h-4 w-4" />
+                    {t.nav.notifications}
+                  </span>
+                  {visibleUnreadCount > 0 && (
+                    <span className="rounded-full bg-[#C84B31] px-2 py-0.5 text-[11px] font-bold text-white">
+                      {visibleUnreadCount}
+                    </span>
+                  )}
+                </NavLink>
+                <NavLink
+                  to="/profile"
+                  onClick={() => setShowMobileMenu(false)}
+                  className={({ isActive }) =>
+                    `flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-medium ${
+                      isActive
+                        ? 'bg-[#1C1917] text-[#FAF7F2]'
+                        : 'text-[#1C1917] hover:bg-[#FAF7F2]'
+                    }`
+                  }
+                >
+                  <UserIcon className="h-4 w-4" />
+                  {t.nav.profile}
+                </NavLink>
+              </>
+            ) : (
+              <Link
+                to={signInHref}
+                onClick={() => setShowMobileMenu(false)}
+                className="mt-1 rounded-xl bg-[#C84B31] px-3.5 py-2.5 text-center text-sm font-semibold text-white"
+              >
+                {t.nav.signIn}
+              </Link>
+            )}
+          </div>
+        </nav>
+      )}
+
       {showAvatarModal && <AvatarUploadModal onClose={() => setShowAvatarModal(false)} />}
     </header>
   );

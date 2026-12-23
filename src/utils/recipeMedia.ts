@@ -51,3 +51,71 @@ export function getUserInitials(displayName: string): string {
     .map((part) => part[0]?.toUpperCase() ?? '')
     .join('');
 }
+
+const REGION_LABELS_VI: Record<string, string> = {
+  'Northern Vietnam': 'Miền Bắc Việt Nam',
+  'Central Vietnam': 'Miền Trung Việt Nam',
+  'Southern Vietnam': 'Miền Nam Việt Nam',
+  Asian: 'Châu Á',
+  Western: 'Âu – Mỹ',
+};
+
+export function formatRegionLabel(region: string | null | undefined, lang: 'vi' | 'en'): string {
+  if (!region) return '';
+  if (lang === 'vi') {
+    return REGION_LABELS_VI[region] ?? region;
+  }
+  return region;
+}
+
+export function slugifyLabel(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+/**
+ * Converts YouTube or Vimeo URLs into a safe iframe embed URL.
+ * Returns null if the URL is not a recognized embeddable video link.
+ */
+export function getEmbedVideoUrl(rawUrl: string | null | undefined): string | null {
+  if (!rawUrl || !rawUrl.trim()) return null;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    const host = parsed.hostname.replace(/^www\./, '').toLowerCase();
+
+    if (host === 'youtu.be') {
+      const id = parsed.pathname.split('/').filter(Boolean)[0];
+      if (id && /^[a-zA-Z0-9_-]{6,20}$/.test(id)) {
+        return `https://www.youtube-nocookie.com/embed/${id}`;
+      }
+    }
+
+    if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'youtube-nocookie.com') {
+      const watchId = parsed.searchParams.get('v');
+      if (watchId && /^[a-zA-Z0-9_-]{6,20}$/.test(watchId)) {
+        return `https://www.youtube-nocookie.com/embed/${watchId}`;
+      }
+      const parts = parsed.pathname.split('/').filter(Boolean);
+      if ((parts[0] === 'embed' || parts[0] === 'shorts') && parts[1] && /^[a-zA-Z0-9_-]{6,20}$/.test(parts[1])) {
+        return `https://www.youtube-nocookie.com/embed/${parts[1]}`;
+      }
+    }
+
+    if (host === 'vimeo.com' || host === 'player.vimeo.com') {
+      const parts = parsed.pathname.split('/').filter(Boolean);
+      const id = parts[parts.length - 1];
+      if (id && /^\d+$/.test(id)) {
+        return `https://player.vimeo.com/video/${id}`;
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}

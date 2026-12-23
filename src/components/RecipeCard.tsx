@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
-import { Bookmark, Clock, Eye, Users } from 'lucide-react';
+import { Bookmark, Clock, Eye, Star, Users } from 'lucide-react';
 import type { Recipe } from '../types/models';
-import { getRecipeThumbnail } from '../utils/recipeMedia';
+import { formatRegionLabel, getRecipeThumbnail } from '../utils/recipeMedia';
 import { useLanguage } from '../context/LanguageContext';
 
 interface RecipeCardProps {
@@ -11,7 +11,7 @@ interface RecipeCardProps {
 }
 
 export function RecipeCard({ recipe, bookmarked = false, onToggleBookmark }: RecipeCardProps) {
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
 
   const difficultyStyles: Record<Recipe['difficulty'], string> = {
     EASY: 'bg-[#E7F2EC] text-[#28543E]',
@@ -66,7 +66,7 @@ export function RecipeCard({ recipe, bookmarked = false, onToggleBookmark }: Rec
             {t.difficulty[recipe.difficulty]}
           </span>
           {recipe.region && (
-            <span className="truncate text-[#78716C]">{recipe.region}</span>
+            <span className="truncate text-[#78716C]">{formatRegionLabel(recipe.region, lang)}</span>
           )}
         </div>
 
@@ -91,10 +91,22 @@ export function RecipeCard({ recipe, bookmarked = false, onToggleBookmark }: Rec
               {recipe.servings}
             </span>
           </div>
-          <span className="inline-flex items-center gap-1">
-            <Eye className="h-3.5 w-3.5" />
-            {recipe.viewCount}
-          </span>
+          <div className="flex items-center gap-3">
+            {(recipe.reviewCount ?? 0) > 0 && (
+              <span
+                className="inline-flex items-center gap-1 font-semibold text-[#1C1917]"
+                title={`${recipe.averageRating}/5 (${recipe.reviewCount})`}
+              >
+                <Star className="h-3.5 w-3.5 fill-[#D97706] text-[#D97706]" />
+                {recipe.averageRating?.toFixed(1)}
+                <span className="font-normal text-[#78716C]">({recipe.reviewCount})</span>
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1">
+              <Eye className="h-3.5 w-3.5" />
+              {recipe.viewCount}
+            </span>
+          </div>
         </div>
       </div>
     </article>

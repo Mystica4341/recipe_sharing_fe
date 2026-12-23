@@ -15,7 +15,7 @@ import { RecipeCard } from '../components/RecipeCard';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import type { Category, PaginatedRecipes, Recipe, RecipeDifficulty } from '../types/models';
-import { getRecipeThumbnail } from '../utils/recipeMedia';
+import { formatRegionLabel, getRecipeThumbnail } from '../utils/recipeMedia';
 
 type TimeFilterKey = '' | 'under15' | '15to30' | '30to60' | 'over60';
 
@@ -28,7 +28,7 @@ const REGIONS = [
 ];
 
 export function LandingPage() {
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
   const { currentUser } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const keyword = searchParams.get('q')?.trim() ?? '';
@@ -420,7 +420,7 @@ export function LandingPage() {
             <option value="">{t.home.regionAny}</option>
             {REGIONS.map((r) => (
               <option key={r} value={r}>
-                {r}
+                {formatRegionLabel(r, lang)}
               </option>
             ))}
           </select>

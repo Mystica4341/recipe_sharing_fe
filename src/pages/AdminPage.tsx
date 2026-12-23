@@ -444,10 +444,10 @@ export function AdminPage() {
                   <table className="w-full text-left text-sm">
                     <thead className="border-b border-[#F2ECE1] text-xs uppercase text-[#78716C]">
                       <tr>
-                        <th className="py-2.5 pr-4">Recipe</th>
-                        <th className="py-2.5 pr-4">Difficulty</th>
-                        <th className="py-2.5 pr-4">Time</th>
-                        <th className="py-2.5 text-right">Views</th>
+                        <th className="py-2.5 pr-4">{t.admin.colRecipe}</th>
+                        <th className="py-2.5 pr-4">{t.admin.colDifficulty}</th>
+                        <th className="py-2.5 pr-4">{t.admin.colTime}</th>
+                        <th className="py-2.5 text-right">{t.admin.colViews}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#F2ECE1]">
@@ -493,11 +493,11 @@ export function AdminPage() {
                 <table className="w-full text-left text-sm">
                   <thead className="border-b border-[#E6DDD0] bg-[#FAF7F2] text-xs uppercase text-[#78716C]">
                     <tr>
-                      <th className="px-5 py-3.5">Recipe</th>
-                      <th className="px-4 py-3.5">Status</th>
-                      <th className="px-4 py-3.5">Ingredients / Steps</th>
-                      <th className="px-4 py-3.5">Views</th>
-                      <th className="px-5 py-3.5 text-right">Actions</th>
+                      <th className="px-5 py-3.5">{t.admin.colRecipe}</th>
+                      <th className="px-4 py-3.5">{t.admin.colStatus}</th>
+                      <th className="px-4 py-3.5">{t.admin.colIngredientsSteps}</th>
+                      <th className="px-4 py-3.5">{t.admin.colViews}</th>
+                      <th className="px-5 py-3.5 text-right">{t.admin.colActions}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#F2ECE1]">
@@ -541,7 +541,8 @@ export function AdminPage() {
                           </td>
                           <td className="px-4 py-4">{statusBadge(recipe.status)}</td>
                           <td className="px-4 py-4 text-xs text-[#57534E]">
-                            {recipe.ingredients.length} ing · {recipe.steps.length} steps
+                            {recipe.ingredients.length} {t.admin.ingShort} · {recipe.steps.length}{' '}
+                            {t.admin.stepsShort}
                           </td>
                           <td className="px-4 py-4 text-xs font-semibold text-[#57534E]">
                             {recipe.viewCount}
@@ -636,7 +637,9 @@ export function AdminPage() {
           {isAdmin && tab === 'taxonomy' && (
             <div className="mt-8 grid gap-6 lg:grid-cols-2">
               <div className="rounded-2xl border border-[#E6DDD0] bg-white p-6">
-                <h2 className="font-editorial text-xl font-semibold text-[#1C1917]">Categories</h2>
+                <h2 className="font-editorial text-xl font-semibold text-[#1C1917]">
+                  {t.admin.categoriesHeading}
+                </h2>
                 <form
                   onSubmit={handleCreateCategory}
                   className="mt-4 flex flex-col gap-2 sm:flex-row"
@@ -646,21 +649,21 @@ export function AdminPage() {
                     required
                     value={newCatName}
                     onChange={(e) => setNewCatName(e.target.value)}
-                    placeholder="Nhập tên danh mục"
+                    placeholder={t.admin.catNamePlaceholder}
                     className="flex-1 rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-2 text-xs"
                   />
                   <input
                     type="text"
                     value={newCatDesc}
                     onChange={(e) => setNewCatDesc(e.target.value)}
-                    placeholder="Nhập mô tả ngắn"
+                    placeholder={t.admin.catDescPlaceholder}
                     className="flex-1 rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-2 text-xs"
                   />
                   <button
                     type="submit"
                     className="rounded-xl bg-[#1C1917] px-4 py-2 text-xs font-semibold text-white hover:bg-[#C84B31] cursor-pointer"
                   >
-                    + Add
+                    {t.admin.addBtn}
                   </button>
                 </form>
 
@@ -697,21 +700,23 @@ export function AdminPage() {
               </div>
 
               <div className="rounded-2xl border border-[#E6DDD0] bg-white p-6">
-                <h2 className="font-editorial text-xl font-semibold text-[#1C1917]">Tags</h2>
+                <h2 className="font-editorial text-xl font-semibold text-[#1C1917]">
+                  {t.admin.tagsHeading}
+                </h2>
                 <form onSubmit={handleCreateTag} className="mt-4 flex gap-2">
                   <input
                     type="text"
                     required
                     value={newTagName}
                     onChange={(e) => setNewTagName(e.target.value)}
-                    placeholder="Nhập tên thẻ (tag)"
+                    placeholder={t.admin.tagNamePlaceholder}
                     className="flex-1 rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-2 text-xs"
                   />
                   <button
                     type="submit"
                     className="rounded-xl bg-[#1C1917] px-4 py-2 text-xs font-semibold text-white hover:bg-[#C84B31] cursor-pointer"
                   >
-                    + Add
+                    {t.admin.addBtn}
                   </button>
                 </form>
 
@@ -754,7 +759,9 @@ export function AdminPage() {
             <div className="mt-8 space-y-6">
               <div className="grid gap-6 lg:grid-cols-2">
                 <div className="rounded-2xl border border-[#E6DDD0] bg-white p-6">
-                  <h2 className="font-editorial text-xl font-semibold text-[#1C1917]">Users</h2>
+                  <h2 className="font-editorial text-xl font-semibold text-[#1C1917]">
+                    {t.admin.usersHeading}
+                  </h2>
                   <ul className="mt-4 divide-y divide-[#F2ECE1]">
                     {users.map((u) => {
                       const hasAvatar =
@@ -858,7 +865,9 @@ export function AdminPage() {
 
                 <div className="rounded-2xl border border-[#E6DDD0] bg-white p-6">
                   <div className="flex items-center justify-between gap-2">
-                    <h2 className="font-editorial text-xl font-semibold text-[#1C1917]">Reviews</h2>
+                    <h2 className="font-editorial text-xl font-semibold text-[#1C1917]">
+                      {t.admin.reviewsHeading}
+                    </h2>
                     <select
                       value={moderationRecipeId}
                       onChange={(e) => setModerationRecipeId(e.target.value)}
@@ -874,7 +883,9 @@ export function AdminPage() {
 
                   <ul className="mt-4 divide-y divide-[#F2ECE1]">
                     {selectedRecipeReviews.length === 0 ? (
-                      <li className="py-6 text-center text-xs text-[#78716C]">No reviews.</li>
+                      <li className="py-6 text-center text-xs text-[#78716C]">
+                        {t.admin.noReviews}
+                      </li>
                     ) : (
                       selectedRecipeReviews.map((rev) => (
                         <li key={rev.id} className="flex items-start justify-between gap-3 py-3">
@@ -886,14 +897,14 @@ export function AdminPage() {
                               {statusBadge(rev.status)}
                             </div>
                             <p className="mt-1 text-xs text-[#57534E]">
-                              {rev.comment ?? '(Rating only)'}
+                              {rev.comment ?? t.admin.ratingOnly}
                             </p>
                           </div>
                           <button
                             type="button"
                             onClick={() => void handleToggleReviewVisibility(rev)}
                             className="rounded-lg border border-[#E6DDD0] p-1.5 text-[#57534E] hover:bg-[#F2ECE1] cursor-pointer"
-                            title={rev.status === 'HIDDEN' ? 'Show' : 'Hide'}
+                            title={rev.status === 'HIDDEN' ? t.admin.showReview : t.admin.hideReview}
                           >
                             {rev.status === 'HIDDEN' ? (
                               <Eye className="h-3.5 w-3.5" />
@@ -937,7 +948,7 @@ export function AdminPage() {
                     required
                     value={broadcastTitle}
                     onChange={(e) => setBroadcastTitle(e.target.value)}
-                    placeholder="Nhập tiêu đề thông báo"
+                    placeholder={t.admin.broadcastTitlePlaceholder}
                     className="rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-2 text-xs sm:col-span-8"
                   />
                   <textarea
@@ -945,7 +956,7 @@ export function AdminPage() {
                     required
                     value={broadcastMessage}
                     onChange={(e) => setBroadcastMessage(e.target.value)}
-                    placeholder="Nhập nội dung thông báo..."
+                    placeholder={t.admin.broadcastMessagePlaceholder}
                     className="rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-2 text-xs sm:col-span-12"
                   />
                   <div className="flex items-center justify-between sm:col-span-12">

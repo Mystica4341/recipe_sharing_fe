@@ -297,4 +297,74 @@ test.describe('Recipe Sharing Platform — Live Edge E2E (Guest & JWT Auth)', ()
     await dialog.getByRole('button', { name: 'Hủy' }).click();
     await expect(dialog).toHaveCount(0);
   });
+
+  test('Batch 2 Medium-Priority UX: YouTube embed, mobile guest menu, notification sync & click-through, VI/EN localization, card star ratings & clickable categories', async ({
+    page,
+  }) => {
+    // 1.11 RecipeCard displays star rating & 1.10 localized region dropdown in VI mode
+    await page.goto('/?sort=mostViewed');
+    const regionOptions = await page.locator('select[aria-label="Vùng miền"] option').allTextContents();
+    expect(regionOptions).toContain('Miền Bắc Việt Nam');
+    expect(regionOptions).toContain('Âu – Mỹ');
+
+    const phoCard = page.locator('article', { hasText: 'Phở Bò Hà Nội' });
+    await expect(phoCard.getByText('5.0')).toBeVisible();
+
+    // 1.7 Inline YouTube embed renders on recipe with YouTube URL, while dead demo link is removed on Phở Bò
+    await page.goto('/recipes/khoai-tay-nghien');
+    await expect(page.locator('iframe[src*="youtube-nocookie.com/embed/"]')).toBeVisible();
+
+    // 1.11 Clickable Category pill & keyboard-accessible Step button on Recipe Detail
+    await page.goto('/recipes/pho-bo-ha-noi');
+    await expect(page.locator('iframe[src*="youtube"]')).toHaveCount(0);
+    const step1Btn = page.locator('ol li button', { hasText: 'Bước 1' });
+    await expect(step1Btn).toHaveAttribute('aria-pressed', 'false');
+    await step1Btn.click();
+    await expect(step1Btn).toHaveAttribute('aria-pressed', 'true');
+    // Reset step checklist cleanly
+    await page.getByRole('button', { name: 'Đặt lại' }).click();
+
+    await page.getByRole('link', { name: 'Soup', exact: true }).click();
+    await expect(page).toHaveURL(/\/\?category=soup/);
+
+    // 1.10 Auth page hides dev tagline and localizes "or" in EN mode
+    await page.getByTitle('Switch Language (VI / EN)').click();
+    await page.goto('/auth');
+    await expect(page.getByText('Hexagonal NestJS')).toHaveCount(0);
+    await expect(page.getByText('hoặc')).toHaveCount(0);
+    await page.getByTitle('Switch Language (VI / EN)').click();
+
+    // 1.9 Notification click-through & live Navbar badge sync
+    await page.getByRole('button', { name: /Minh Foodie/i }).click();
+    await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+    await expect(page).toHaveURL(/\/$/);
+
+    await page.goto('/notifications');
+    const detailBtn = page.getByRole('button', { name: 'Xem chi tiết' }).first();
+    await expect(detailBtn).toBeVisible();
+    await detailBtn.click();
+    await expect(page).toHaveURL(/\/recipes\/pho-bo-ha-noi$/);
+
+    // Toggle unread on /notifications and confirm Navbar bell badge updates without reload
+    await page.goto('/notifications');
+    const firstToggleBtn = page
+      .locator('button[title="Đánh dấu chưa đọc"], button[title="Đánh dấu đã đọc"]')
+      .first();
+    const initialTitle = await firstToggleBtn.getAttribute('title');
+    await firstToggleBtn.click();
+    if (initialTitle === 'Đánh dấu chưa đọc') {
+      await expect(
+        page.locator('header button[aria-label="Thông báo"] span').first(),
+      ).toBeVisible();
+    }
+
+    // 1.8 Mobile Guest can open Hamburger menu and see Cookbook link
+    await page.locator('header').getByRole('button', { name: /Minh Foodie/i }).click();
+    await page.getByRole('button', { name: 'Đăng xuất' }).click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Mở menu điều hướng' }).click();
+    const mobileNav = page.getByRole('navigation', { name: 'Điều hướng di động' });
+    await expect(mobileNav.getByRole('link', { name: 'Sổ tay của tôi' })).toBeVisible();
+  });
 });

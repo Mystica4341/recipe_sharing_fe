@@ -50,7 +50,12 @@ import type {
   ReviewRatingSummary,
   Tag,
 } from '../types/models';
-import { getRecipeThumbnail } from '../utils/recipeMedia';
+import {
+  formatRegionLabel,
+  getEmbedVideoUrl,
+  getRecipeThumbnail,
+  slugifyLabel,
+} from '../utils/recipeMedia';
 
 function getStepDisplayLabel(step: RecipeStep): string {
   return step.stepLabel?.trim() || String(step.stepNumber);
@@ -945,7 +950,7 @@ export function RecipeDetailPage() {
               {/* Categories + Region */}
               <div>
                 <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#78716C]">
-                  Categories & {t.home.filterRegion}
+                  {lang === 'vi' ? 'Danh mục & Vùng miền' : 'Categories & Region'}
                 </label>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {allCategories.map((cat) => {
@@ -1046,13 +1051,17 @@ export function RecipeDetailPage() {
               {/* Video URL */}
               <div>
                 <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#78716C]">
-                  Video URL
+                  {lang === 'vi' ? 'Đường dẫn Video (YouTube / Vimeo)' : 'Video URL (YouTube / Vimeo)'}
                 </label>
                 <input
                   type="url"
                   value={draftVideoUrl}
                   onChange={(e) => setDraftVideoUrl(e.target.value)}
-                  placeholder="Nhập đường dẫn video hướng dẫn (không bắt buộc)"
+                  placeholder={
+                    lang === 'vi'
+                      ? 'Nhập đường dẫn video hướng dẫn (không bắt buộc)'
+                      : 'Enter tutorial video URL (optional)'
+                  }
                   className="mt-1 w-full rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-1.5 text-xs focus:border-[#C84B31] focus:bg-white focus:outline-none"
                 />
               </div>
@@ -1060,7 +1069,7 @@ export function RecipeDetailPage() {
               {/* Tags */}
               <div>
                 <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#78716C]">
-                  Tags
+                  {lang === 'vi' ? 'Thẻ (Tags)' : 'Tags'}
                 </label>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {allTags.map((tag) => {
@@ -1087,15 +1096,18 @@ export function RecipeDetailPage() {
             <>
               <div className="flex flex-wrap items-center gap-2">
                 {recipe.categories.map((cat) => (
-                  <span
+                  <Link
                     key={cat}
-                    className="rounded-full bg-[#F2ECE1] px-3 py-1 text-xs font-semibold text-[#1C1917]"
+                    to={`/?category=${encodeURIComponent(slugifyLabel(cat))}`}
+                    className="rounded-full bg-[#F2ECE1] px-3 py-1 text-xs font-semibold text-[#1C1917] transition hover:bg-[#C84B31] hover:text-white"
                   >
                     {cat}
-                  </span>
+                  </Link>
                 ))}
                 {recipe.region && (
-                  <span className="text-xs font-medium text-[#78716C]">· {recipe.region}</span>
+                  <span className="text-xs font-medium text-[#78716C]">
+                    · {formatRegionLabel(recipe.region, lang)}
+                  </span>
                 )}
               </div>
 
@@ -1147,17 +1159,31 @@ export function RecipeDetailPage() {
                   {isBookmarked ? t.recipe.savedInCookbook : t.recipe.saveToCookbook}
                 </button>
 
-                {recipe.videoUrl && (
-                  <a
-                    href={recipe.videoUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-2 rounded-full border border-[#D6CBBC] bg-white px-5 py-2.5 text-sm font-semibold text-[#1C1917] transition hover:border-[#C84B31] hover:text-[#C84B31]"
-                  >
-                    <PlayCircle className="h-4 w-4 text-[#C84B31]" />
-                    {t.recipe.watchVideo}
-                  </a>
-                )}
+                {recipe.videoUrl &&
+                  (getEmbedVideoUrl(recipe.videoUrl) ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        document
+                          .getElementById('video-tutorial')
+                          ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                      }
+                      className="inline-flex items-center gap-2 rounded-full border border-[#D6CBBC] bg-white px-5 py-2.5 text-sm font-semibold text-[#1C1917] transition hover:border-[#C84B31] hover:text-[#C84B31] cursor-pointer"
+                    >
+                      <PlayCircle className="h-4 w-4 text-[#C84B31]" />
+                      {t.recipe.watchVideo}
+                    </button>
+                  ) : (
+                    <a
+                      href={recipe.videoUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-2 rounded-full border border-[#D6CBBC] bg-white px-5 py-2.5 text-sm font-semibold text-[#1C1917] transition hover:border-[#C84B31] hover:text-[#C84B31]"
+                    >
+                      <PlayCircle className="h-4 w-4 text-[#C84B31]" />
+                      {t.recipe.watchVideo}
+                    </a>
+                  ))}
               </div>
 
               {recipe.tags.length > 0 && (
@@ -1199,6 +1225,41 @@ export function RecipeDetailPage() {
           )}
         </div>
       </header>
+
+      {/* Inline Embedded Video Player (YouTube / Vimeo) */}
+      {!editMode && recipe.videoUrl && getEmbedVideoUrl(recipe.videoUrl) && (
+        <section
+          id="video-tutorial"
+          className="mt-10 overflow-hidden rounded-3xl border border-[#E6DDD0] bg-white p-5 sm:p-6"
+        >
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <PlayCircle className="h-5 w-5 text-[#C84B31]" />
+              <h2 className="font-editorial text-xl font-semibold text-[#1C1917]">
+                {t.recipe.watchVideo}
+              </h2>
+            </div>
+            <a
+              href={recipe.videoUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="text-xs font-semibold text-[#78716C] hover:text-[#C84B31] hover:underline"
+            >
+              {lang === 'vi' ? 'Mở trên tab mới ↗' : 'Open in new tab ↗'}
+            </a>
+          </div>
+          <div className="aspect-video w-full overflow-hidden rounded-2xl bg-[#1C1917]">
+            <iframe
+              src={getEmbedVideoUrl(recipe.videoUrl) ?? ''}
+              title={`${t.recipe.watchVideo} — ${recipe.title}`}
+              className="h-full w-full"
+              loading="lazy"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allowFullScreen
+            />
+          </div>
+        </section>
+      )}
 
       {/* 1-Tap AI Chef Quick Prompts Bar (View Mode) */}
       {!editMode && (
@@ -1411,10 +1472,10 @@ export function RecipeDetailPage() {
                           type="checkbox"
                           checked={isChecked}
                           onChange={() => toggleIngredient(item.id)}
-                          className="sr-only"
+                          className="peer sr-only"
                         />
                         <span
-                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition ${
+                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition peer-focus-visible:ring-2 peer-focus-visible:ring-[#C84B31] peer-focus-visible:ring-offset-2 ${
                             isChecked
                               ? 'border-[#35684E] bg-[#35684E] text-white'
                               : 'border-[#CFC4B4] bg-[#FAF7F2]'
@@ -1699,49 +1760,52 @@ export function RecipeDetailPage() {
               }
 
               return (
-                <li
-                  key={step.id}
-                  onClick={() => toggleStep(step.id)}
-                  className={`cursor-pointer rounded-2xl border p-5 transition ${
-                    isSub ? 'ml-6 border-l-4 border-l-[#C84B31]/65' : ''
-                  } ${
-                    isDone
-                      ? 'border-[#35684E]/30 bg-[#F4F9F6]'
-                      : 'border-[#E6DDD0] bg-white hover:border-[#D4C7B4]'
-                  }`}
-                >
-                  <div className="flex items-start gap-4">
-                    <span
-                      className={`flex h-8 min-w-8 shrink-0 items-center justify-center rounded-full px-2 text-xs font-bold transition ${
-                        isDone
-                          ? 'bg-[#35684E] text-white'
-                          : isSub
-                            ? 'bg-[#F8EBDF] text-[#C84B31]'
-                            : 'bg-[#F2ECE1] text-[#1C1917]'
-                      }`}
-                    >
-                      {isDone ? <Check className="h-4 w-4" /> : displayLabel}
-                    </span>
-                    <div className="flex-1">
-                      <p className="text-xs font-semibold uppercase tracking-wider text-[#78716C]">
-                        {t.recipe.stepLabel} {displayLabel}
-                      </p>
-                      <p
-                        className={`mt-1.5 text-sm leading-relaxed ${
-                          isDone ? 'text-[#78716C] line-through' : 'text-[#1C1917]'
+                <li key={step.id} className={isSub ? 'ml-6' : ''}>
+                  <button
+                    type="button"
+                    aria-pressed={isDone}
+                    onClick={() => toggleStep(step.id)}
+                    className={`w-full cursor-pointer rounded-2xl border p-5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C84B31] focus-visible:ring-offset-2 ${
+                      isSub ? 'border-l-4 border-l-[#C84B31]/65' : ''
+                    } ${
+                      isDone
+                        ? 'border-[#35684E]/30 bg-[#F4F9F6]'
+                        : 'border-[#E6DDD0] bg-white hover:border-[#D4C7B4]'
+                    }`}
+                  >
+                    <div className="flex items-start gap-4">
+                      <span
+                        className={`flex h-8 min-w-8 shrink-0 items-center justify-center rounded-full px-2 text-xs font-bold transition ${
+                          isDone
+                            ? 'bg-[#35684E] text-white'
+                            : isSub
+                              ? 'bg-[#F8EBDF] text-[#C84B31]'
+                              : 'bg-[#F2ECE1] text-[#1C1917]'
                         }`}
                       >
-                        {step.instruction}
-                      </p>
-                      {step.imageUrl && !step.imageUrl.includes('res.cloudinary.com/demo/') && (
-                        <img
-                          src={step.imageUrl}
-                          alt={`${t.recipe.stepLabel} ${displayLabel}`}
-                          className="mt-3 max-h-60 rounded-xl border border-[#E6DDD0] object-cover"
-                        />
-                      )}
+                        {isDone ? <Check className="h-4 w-4" /> : displayLabel}
+                      </span>
+                      <div className="flex-1">
+                        <p className="text-xs font-semibold uppercase tracking-wider text-[#78716C]">
+                          {t.recipe.stepLabel} {displayLabel}
+                        </p>
+                        <p
+                          className={`mt-1.5 text-sm leading-relaxed ${
+                            isDone ? 'text-[#78716C] line-through' : 'text-[#1C1917]'
+                          }`}
+                        >
+                          {step.instruction}
+                        </p>
+                        {step.imageUrl && !step.imageUrl.includes('res.cloudinary.com/demo/') && (
+                          <img
+                            src={step.imageUrl}
+                            alt={`${t.recipe.stepLabel} ${displayLabel}`}
+                            className="mt-3 max-h-60 rounded-xl border border-[#E6DDD0] object-cover"
+                          />
+                        )}
+                      </div>
                     </div>
-                  </div>
+                  </button>
                 </li>
               );
             })}
