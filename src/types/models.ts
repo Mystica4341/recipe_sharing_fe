@@ -193,10 +193,32 @@ export interface AppNotification {
   createdAt: string;
 }
 
+export type AiChefSource = 'gemini' | 'fallback';
+
+export interface AiChatHistoryTurn {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export interface AiChefResponse {
+  reply: string;
+  model: string;
+  source: AiChefSource;
+  promptTokens: number;
+  completionTokens: number;
+  tokensUsed: number;
+  remainingQuota: number;
+  quotaLimit: number;
+  resetAfterSeconds: number;
+  createdAt: string;
+}
+
 export interface AiChatMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   createdAt: string;
   tokensUsed?: number;
+  model?: string;
+  source?: AiChefSource;
 }

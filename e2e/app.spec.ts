@@ -95,11 +95,38 @@ test.describe('Recipe Sharing Platform — Live Edge E2E (Guest & JWT Auth)', ()
     await page.locator('ol li', { hasText: 'Bước 1' }).click();
     await expect(page.getByText(/^1\/\d+ hoàn thành$/)).toHaveCount(2);
 
-    // 1-tap AI Chef quick prompt works for Guest
+    // 1-tap AI Chef quick prompt calls real POST /ai/chat for Guest
+    const aiResponsePromise = page.waitForResponse(
+      (res) => res.url().includes('/ai/chat') && res.request().method() === 'POST',
+    );
     await page.getByRole('button', { name: 'Nguyên liệu thay thế cho món này?' }).click();
+    const aiResponse = await aiResponsePromise;
+    expect(aiResponse.status()).toBe(200);
+    const aiPayload = (await aiResponse.json()) as {
+      reply: string;
+      source: 'gemini' | 'fallback';
+      model: string;
+      tokensUsed: number;
+      remainingQuota: number;
+      quotaLimit: number;
+    };
+    expect(aiPayload.reply.length).toBeGreaterThan(20);
+    expect(['gemini', 'fallback']).toContain(aiPayload.source);
+    expect(aiPayload.tokensUsed).toBeGreaterThan(0);
+    expect(aiPayload.quotaLimit).toBe(5);
+
     const chatbox = page.locator('aside');
     await expect(chatbox).toBeVisible();
-    await expect(chatbox.getByText(/Với món "Phở Bò Hà Nội"/)).toBeVisible({ timeout: 5_000 });
+    await expect(chatbox.getByText(new RegExp(`Còn lại: ${aiPayload.remainingQuota}/5`))).toBeVisible({
+      timeout: 5_000,
+    });
+    if (aiPayload.source === 'gemini') {
+      await expect(chatbox.getByText(new RegExp(`Google Gemini · ${aiPayload.model}`))).toBeVisible();
+    }
+
+    // Reset conversation button clears previous turns
+    await chatbox.getByRole('button', { name: 'Xóa cuộc trò chuyện' }).click();
+    await expect(chatbox.getByRole('button', { name: 'Xóa cuộc trò chuyện' })).toHaveCount(0);
   });
 
   test('Guest is blocked from /admin, then logs in as USER (Pa$$w0rd) to view Personal Cookbook', async ({
@@ -435,5 +462,50 @@ test.describe('Recipe Sharing Platform — Live Edge E2E (Guest & JWT Auth)', ()
     await page.getByRole('button', { name: /Người dùng & Đánh giá/ }).click();
     await page.getByPlaceholder('Tìm tên, username, email...').fill('foodieminh');
     await expect(page.getByText('@foodieminh')).toBeVisible();
+  });
+
+  test('Kitchen fraction amounts (1/4, 2/3) work in inline Recipe Detail editor and display cleanly', async ({
+    page,
+  }) => {
+    // Login as Admin
+    await page.goto('/auth');
+    await page.getByRole('button', { name: /Admin Chef/i }).click();
+    await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+    await expect(page).toHaveURL(/\/admin$/);
+
+    // Open Phở Bò Hà Nội in visual edit mode
+    await page.goto('/recipes/pho-bo-ha-noi?edit=true');
+    const ingForm = page.locator('form', { hasText: 'Thêm nguyên liệu' });
+    await expect(ingForm).toBeVisible();
+
+    const tempName = 'Bột hành test phân số';
+    // Clean up if a previous interrupted run left the temp row behind
+    while ((await page.locator('li', { hasText: tempName }).count()) > 0) {
+      await page.locator('li', { hasText: tempName }).first().getByTitle('Delete').click();
+      await page.getByRole('button', { name: 'Xóa nguyên liệu' }).click();
+      await page.waitForTimeout(300);
+    }
+
+    await ingForm.getByPlaceholder('Tên nguyên liệu').fill(tempName);
+    await ingForm.getByRole('button', { name: '1/4', exact: true }).click();
+    await ingForm.getByRole('button', { name: 'Thêm nguyên liệu' }).click();
+
+    const tempRow = page.locator('li', { hasText: tempName });
+    await expect(tempRow).toBeVisible();
+    await expect(tempRow.getByText(/^1\/4\s+/)).toBeVisible();
+
+    // Edit inline from 1/4 -> 2/3
+    await tempRow.getByTitle('Edit').click();
+    const editAmountInput = page.getByLabel('Sửa số lượng nguyên liệu');
+    await expect(editAmountInput).toHaveValue('1/4');
+    await editAmountInput.fill('2/3');
+    const editingRow = page.locator('li').filter({ has: editAmountInput });
+    await editingRow.getByRole('button', { name: 'Lưu', exact: true }).click();
+    await expect(tempRow.getByText(/^2\/3\s+/)).toBeVisible();
+
+    // Cleanup temporary ingredient
+    await tempRow.getByTitle('Delete').click();
+    await page.getByRole('button', { name: 'Xóa nguyên liệu' }).click();
+    await expect(page.locator('li', { hasText: tempName })).toHaveCount(0);
   });
 });

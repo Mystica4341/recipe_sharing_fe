@@ -99,6 +99,13 @@ export const translations = {
       contextBadge: 'Đang xem',
       placeholder: 'Hỏi về thay thế nguyên liệu, chữa mặn, calo...',
       send: 'Gửi',
+      resetChat: 'Xóa cuộc trò chuyện',
+      retry: 'Thử lại',
+      thinking: 'Đầu bếp đang suy nghĩ...',
+      remainingQuota: 'Còn lại',
+      modeGemini: 'Google Gemini',
+      modeFallback: 'Chế độ dự phòng (chưa cấu hình API key)',
+      errorFallback: 'Không thể kết nối Đầu bếp AI lúc này. Vui lòng thử lại.',
       welcome:
         'Xin chào! Tôi đã đọc kỹ nguyên liệu và các bước của món này. Bạn cần gợi ý thay thế nguyên liệu hay xử lý sự cố nào lúc nấu không?',
       quickPrompts: [
@@ -370,6 +377,13 @@ export const translations = {
       contextBadge: 'Reading',
       placeholder: 'Ask about substitutions, fixing seasoning, calories...',
       send: 'Send',
+      resetChat: 'Reset conversation',
+      retry: 'Retry',
+      thinking: 'Chef is thinking...',
+      remainingQuota: 'Left',
+      modeGemini: 'Google Gemini',
+      modeFallback: 'Fallback mode (API key not set)',
+      errorFallback: 'Unable to reach AI Chef right now. Please try again.',
       welcome:
         "Hi! I've read all the ingredients and steps for this dish. Ask me about substitutions, troubleshooting, calories, or adaptations.",
       quickPrompts: [

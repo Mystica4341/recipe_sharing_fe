@@ -19,9 +19,17 @@ import {
 } from '../api';
 import { useLanguage } from '../context/LanguageContext';
 import { ImageUploader } from './ImageUploader';
+import {
+  IngredientAmountInput,
+  QuickFractionChips,
+} from './IngredientAmountInput';
 import { IngredientAutocompleteInput } from './IngredientAutocompleteInput';
 import { UnitSelect } from './UnitSelect';
 import { resolveImageBeforeSave, rollbackUploadedMedia } from '../utils/deferredMedia';
+import {
+  formatIngredientAmount,
+  parseIngredientAmount,
+} from '../utils/ingredientAmount';
 import type {
   Category,
   IngredientDictionaryItem,
@@ -192,9 +200,18 @@ export function RecipeEditorModal({
       if (currentRecipe) {
         // If user has an open inline ingredient or step edit, commit it too
         if (editingIngId && editIngName.trim()) {
+          const parsedAmount = parseIngredientAmount(editIngAmount);
+          if (parsedAmount === null) {
+            setError(
+              lang === 'vi'
+                ? 'Số lượng nguyên liệu không hợp lệ. Hãy nhập số hoặc phân số (vd: 1, 0.5, 1/4, 2/3, 1 1/2).'
+                : 'Invalid ingredient amount. Enter a number or fraction (e.g. 1, 0.5, 1/4, 2/3, 1 1/2).',
+            );
+            return;
+          }
           const updatedIng = await recipeIngredientApi.update(currentRecipe.id, editingIngId, {
             name: editIngName.trim(),
-            amount: Number(editIngAmount),
+            amount: parsedAmount,
             unit: editIngUnit.trim(),
           });
           setIngredients((prev) =>
@@ -285,11 +302,20 @@ export function RecipeEditorModal({
   const handleAddIngredient = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentRecipe || !ingName.trim()) return;
+    const parsedAmount = parseIngredientAmount(ingAmount);
+    if (parsedAmount === null) {
+      setError(
+        lang === 'vi'
+          ? 'Số lượng nguyên liệu không hợp lệ. Hãy nhập số hoặc phân số (vd: 1, 0.5, 1/4, 2/3, 1 1/2).'
+          : 'Invalid ingredient amount. Enter a number or fraction (e.g. 1, 0.5, 1/4, 2/3, 1 1/2).',
+      );
+      return;
+    }
     setError(null);
     try {
       const added = await recipeIngredientApi.add(currentRecipe.id, {
         name: ingName.trim(),
-        amount: Number(ingAmount) || 0,
+        amount: parsedAmount,
         unit: ingUnit.trim() || 'g',
       });
       setIngredients((prev) => [...prev, added]);
@@ -314,11 +340,20 @@ export function RecipeEditorModal({
 
   const handleSaveEditIngredient = async (id: string) => {
     if (!currentRecipe || !editIngName.trim()) return;
+    const parsedAmount = parseIngredientAmount(editIngAmount);
+    if (parsedAmount === null) {
+      setError(
+        lang === 'vi'
+          ? 'Số lượng nguyên liệu không hợp lệ. Hãy nhập số hoặc phân số (vd: 1, 0.5, 1/4, 2/3, 1 1/2).'
+          : 'Invalid ingredient amount. Enter a number or fraction (e.g. 1, 0.5, 1/4, 2/3, 1 1/2).',
+      );
+      return;
+    }
     setError(null);
     try {
       const updated = await recipeIngredientApi.update(currentRecipe.id, id, {
         name: editIngName.trim(),
-        amount: Number(editIngAmount),
+        amount: parsedAmount,
         unit: editIngUnit.trim() || 'g',
       });
       setIngredients((prev) => prev.map((item) => (item.id === id ? updated : item)));
@@ -692,15 +727,13 @@ export function RecipeEditorModal({
                     className="w-full rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-2 text-xs focus:border-[#C84B31] focus:bg-white focus:outline-none"
                   />
                 </div>
-                <input
-                  type="number"
-                  min={0}
-                  step="any"
+                <IngredientAmountInput
                   required
                   value={ingAmount}
-                  onChange={(e) => setIngAmount(e.target.value)}
-                  placeholder="SL"
-                  className="rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-2 text-xs sm:col-span-2"
+                  onChange={setIngAmount}
+                  placeholder="1, 1/4, 2/3"
+                  ariaLabel={lang === 'vi' ? 'Số lượng nguyên liệu' : 'Ingredient amount'}
+                  className="rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-2 text-xs text-[#1C1917] focus:border-[#C84B31] focus:bg-white focus:outline-none sm:col-span-2"
                 />
                 <UnitSelect value={ingUnit} onChange={setIngUnit} className="sm:col-span-3" />
                 <button
@@ -710,6 +743,11 @@ export function RecipeEditorModal({
                   <Plus className="h-3.5 w-3.5" />
                   {t.admin.addIngredient}
                 </button>
+                <QuickFractionChips
+                  value={ingAmount}
+                  onSelect={setIngAmount}
+                  className="sm:col-span-12"
+                />
               </form>
 
               <ul className="divide-y divide-[#F2ECE1] rounded-2xl border border-[#E6DDD0] bg-white">
@@ -728,13 +766,12 @@ export function RecipeEditorModal({
                             onChange={(e) => setEditIngName(e.target.value)}
                             className="rounded-lg border border-[#E6DDD0] bg-[#FAF7F2] px-2.5 py-2 text-xs sm:col-span-4"
                           />
-                          <input
-                            type="number"
-                            min={0}
-                            step="any"
+                          <IngredientAmountInput
                             value={editIngAmount}
-                            onChange={(e) => setEditIngAmount(e.target.value)}
-                            className="rounded-lg border border-[#E6DDD0] bg-[#FAF7F2] px-2.5 py-2 text-xs sm:col-span-2"
+                            onChange={setEditIngAmount}
+                            placeholder="1, 1/4, 2/3"
+                            ariaLabel={lang === 'vi' ? 'Sửa số lượng nguyên liệu' : 'Edit ingredient amount'}
+                            className="rounded-lg border border-[#E6DDD0] bg-[#FAF7F2] px-2.5 py-2 text-xs text-[#1C1917] focus:border-[#C84B31] focus:bg-white focus:outline-none sm:col-span-2"
                           />
                           <UnitSelect
                             value={editIngUnit}
@@ -759,20 +796,25 @@ export function RecipeEditorModal({
                               <X className="h-3.5 w-3.5" />
                             </button>
                           </div>
+                          <QuickFractionChips
+                            value={editIngAmount}
+                            onSelect={setEditIngAmount}
+                            className="sm:col-span-12"
+                          />
                         </div>
                       ) : (
                         <div className="flex items-center justify-between">
                           <span className="font-medium text-[#1C1917]">{item.name}</span>
                           <div className="flex items-center gap-2">
                             <span className="text-xs font-semibold text-[#57534E]">
-                              {item.amount} {item.unit}
+                              {formatIngredientAmount(item.amount)} {item.unit}
                             </span>
                             <button
                               type="button"
                               onClick={() => {
                                 setEditingIngId(item.id);
                                 setEditIngName(item.name);
-                                setEditIngAmount(String(item.amount));
+                                setEditIngAmount(formatIngredientAmount(item.amount));
                                 setEditIngUnit(item.unit);
                               }}
                               className="rounded-lg p-1 text-[#78716C] hover:bg-[#F2ECE1] hover:text-[#1C1917] cursor-pointer"
