@@ -45,8 +45,8 @@ test.describe('Recipe Sharing Platform — Live Edge E2E (Guest & JWT Auth)', ()
   }) => {
     await page.goto('/');
 
-    // Default state is Guest: Sign In button visible, Admin CMS link hidden
-    await expect(page.getByRole('link', { name: 'Đăng nhập' })).toBeVisible();
+    // Default state is Guest: Sign In button visible in header, Admin CMS link hidden
+    await expect(page.locator('header').getByRole('link', { name: 'Đăng nhập' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Quản trị CMS' })).toHaveCount(0);
 
     // Live PostgreSQL recipes & categories render cleanly for Guest
@@ -239,9 +239,15 @@ test.describe('Recipe Sharing Platform — Live Edge E2E (Guest & JWT Auth)', ()
     await expect(page).toHaveURL(/\/$/);
 
     await page.locator('header').getByRole('button', { name: /Minh Foodie/i }).click();
-    await page.getByRole('link', { name: 'Hồ sơ cá nhân' }).click();
+    await page.locator('header').getByRole('link', { name: 'Hồ sơ cá nhân' }).click();
     await expect(page).toHaveURL(/\/profile$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Hồ sơ cá nhân' })).toBeVisible();
+
+    // Footer renders dark editorial 4-column layout with GitHub link & Back to top (no contact email)
+    const footer = page.locator('footer');
+    await expect(footer.getByRole('link', { name: 'Mã nguồn trên GitHub' })).toBeVisible();
+    await expect(footer.getByRole('button', { name: 'Lên đầu trang' })).toBeVisible();
+    await expect(footer.getByText(/@bepnha\.dev/i)).toHaveCount(0);
 
     // Switch across all 3 Profile tabs
     await page.getByRole('button', { name: 'Đổi mật khẩu' }).click();

@@ -253,6 +253,24 @@ export const translations = {
         'Không kết nối được Backend API (localhost:3000). Hãy chắc chắn bạn đã chạy `npm run start:dev` trong recipe_sharing_be.',
       retry: 'Thử lại',
     },
+    footer: {
+      description:
+        'Không gian chia sẻ công thức chuẩn vị mỗi ngày với danh sách nguyên liệu tương tác và Trợ lý Đầu bếp AI đồng hành.',
+      exploreHeading: 'Khám phá nhanh',
+      allRecipes: 'Tất cả công thức',
+      mostViewed: 'Được xem nhiều nhất',
+      easyDishes: 'Món dễ nấu',
+      veganDishes: 'Món chay (Vegan)',
+      soupDishes: 'Món nước & Canh',
+      accountHeading: 'Tài khoản & Tiện ích',
+      signInOrUp: 'Đăng nhập / Đăng ký',
+      aboutHeading: 'Giới thiệu',
+      aboutText:
+        'Nền tảng ẩm thực cộng đồng giúp bạn lưu giữ công thức gia đình và tự tin hơn mỗi lần vào bếp.',
+      githubLabel: 'GitHub',
+      copyright: '© 2026 Bếp Nhà. Bảo lưu mọi quyền.',
+      backToTop: 'Lên đầu trang',
+    },
   },
   en: {
     brand: 'Bếp Nhà',
@@ -505,6 +523,24 @@ export const translations = {
       backendOffline:
         'Cannot reach Backend API (localhost:3000). Make sure `npm run start:dev` is running in recipe_sharing_be.',
       retry: 'Retry',
+    },
+    footer: {
+      description:
+        'Your everyday culinary journal with curated recipes, interactive kitchen checklists, and an AI Chef by your side.',
+      exploreHeading: 'Quick Explore',
+      allRecipes: 'All Recipes',
+      mostViewed: 'Most Viewed',
+      easyDishes: 'Easy to Cook',
+      veganDishes: 'Vegan Dishes',
+      soupDishes: 'Soups & Broths',
+      accountHeading: 'Account & Tools',
+      signInOrUp: 'Sign In / Sign Up',
+      aboutHeading: 'About',
+      aboutText:
+        'A community recipe platform designed to organize favorite dishes and guide every step in the kitchen.',
+      githubLabel: 'View on GitHub',
+      copyright: '© 2026 Bếp Nhà. All rights reserved.',
+      backToTop: 'Back to top',
     },
   },
 } as const;
