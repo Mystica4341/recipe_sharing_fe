@@ -138,8 +138,10 @@ test.describe('Recipe Sharing Platform — Live Edge E2E (Guest & JWT Auth)', ()
     await expect(page.getByText('Top 5 Công thức được xem nhiều nhất')).toBeVisible();
     await expect(page.getByRole('cell', { name: 'Phở Bò Hà Nội' })).toBeVisible();
 
-    // Recipes tab shows all 3 seeded recipes including DRAFT Bún Chả Hà Nội
+    // Recipes tab shows page 1 (10/page) and Page 2 contains older seeded recipes including DRAFT Bún Chả Hà Nội
     await page.getByRole('button', { name: /Công thức \(\d+\)/ }).click();
+    await expect(page.getByRole('button', { name: 'Trang sau' })).toBeVisible();
+    await page.getByRole('button', { name: 'Trang sau' }).click();
     await expect(page.getByText('Phở Bò Hà Nội')).toBeVisible();
     await expect(page.getByText('Gỏi Ngó Sen Chay')).toBeVisible();
     await expect(page.getByText('Bún Chả Hà Nội')).toBeVisible();
@@ -161,6 +163,7 @@ test.describe('Recipe Sharing Platform — Live Edge E2E (Guest & JWT Auth)', ()
 
     // Clicking a DRAFT recipe in Admin CMS redirects straight to its visual recipe page with inline Edit Mode
     await page.getByRole('button', { name: /Công thức \(\d+\)/ }).click();
+    await page.getByPlaceholder('Tìm công thức theo tên hoặc slug...').fill('bun cha');
     await page.getByRole('link', { name: /Bún Chả Hà Nội/ }).click();
     await expect(page).toHaveURL(/\/recipes\/bun-cha-ha-noi$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Bún Chả Hà Nội' })).toBeVisible();
@@ -366,5 +369,53 @@ test.describe('Recipe Sharing Platform — Live Edge E2E (Guest & JWT Auth)', ()
     await page.getByRole('button', { name: 'Mở menu điều hướng' }).click();
     const mobileNav = page.getByRole('navigation', { name: 'Điều hướng di động' });
     await expect(mobileNav.getByRole('link', { name: 'Sổ tay của tôi' })).toBeVisible();
+  });
+
+  test('Batch 3 MVP Features: Trending section, Author filter, Ingredient Dictionary autocomplete, Analytics Dashboard, and Admin CMS search/edit', async ({
+    page,
+  }) => {
+    // 2.3 Trending section renders on Landing Page and hides when searching
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Được xem nhiều nhất' })).toBeVisible();
+
+    // 2.4 Search bar shows Master Ingredient Dictionary autocomplete suggestions
+    const searchInput = page.getByPlaceholder('Tìm tên món ăn hoặc nguyên liệu...');
+    await searchInput.fill('khoai');
+    await expect(page.getByText('Gợi ý từ Từ điển Nguyên liệu')).toBeVisible();
+    await page.getByRole('button', { name: /Khoai tây/i }).first().click();
+    await expect(page.getByRole('heading', { name: 'Được xem nhiều nhất' })).toHaveCount(0);
+
+    // 2.2 Recipe Detail displays Author byline card & clicking filters by author
+    await page.goto('/recipes/pho-bo-ha-noi');
+    const authorLink = page.getByRole('link', { name: /Admin Chef/i });
+    await expect(authorLink).toBeVisible();
+    await authorLink.click();
+    await expect(page).toHaveURL(/\/\?author=/);
+
+    // 2.5 & 2.7 Admin Analytics Dashboard (range switcher + Top 5 Bookmarked + AI Token chart) & CMS search/dictionary
+    await page.goto('/auth');
+    await page.getByRole('button', { name: /Admin Chef/i }).click();
+    await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+    await expect(page).toHaveURL(/\/admin$/);
+
+    await expect(page.getByText('Top 5 Công thức được lưu nhiều nhất')).toBeVisible();
+    await expect(page.getByText('Biểu đồ sử dụng AI Token theo ngày')).toBeVisible();
+    await page.getByRole('button', { name: '30 ngày' }).click();
+    await page.getByRole('button', { name: 'Tất cả' }).click();
+
+    // Admin Recipes search & status filter
+    await page.getByRole('button', { name: /Công thức \(\d+\)/ }).click();
+    await page.getByPlaceholder('Tìm công thức theo tên hoặc slug...').fill('bun cha');
+    await expect(page.getByText('Bún Chả Hà Nội')).toBeVisible();
+
+    // Admin Taxonomy: Edit Category + Master Ingredient Dictionary visible
+    await page.getByRole('button', { name: /Danh mục & Tags/ }).click();
+    await expect(page.getByText(/Từ điển Nguyên liệu chuẩn \(\d+\)/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Chỉnh sửa Soup' })).toBeVisible();
+
+    // Admin Users search & filter
+    await page.getByRole('button', { name: /Người dùng & Đánh giá/ }).click();
+    await page.getByPlaceholder('Tìm tên, username, email...').fill('foodieminh');
+    await expect(page.getByText('@foodieminh')).toBeVisible();
   });
 });

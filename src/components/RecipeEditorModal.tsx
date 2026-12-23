@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -12,15 +12,18 @@ import {
 } from 'lucide-react';
 import {
   getErrorMessage,
+  ingredientDictionaryApi,
   recipeApi,
   recipeIngredientApi,
   recipeStepApi,
 } from '../api';
 import { useLanguage } from '../context/LanguageContext';
 import { ImageUploader } from './ImageUploader';
+import { IngredientAutocompleteInput } from './IngredientAutocompleteInput';
 import { UnitSelect } from './UnitSelect';
 import type {
   Category,
+  IngredientDictionaryItem,
   Recipe,
   RecipeDifficulty,
   RecipeIngredient,
@@ -33,6 +36,7 @@ interface RecipeEditorModalProps {
   authorId: string;
   categories: Category[];
   tags: Tag[];
+  dictionary?: IngredientDictionaryItem[];
   onClose: () => void;
   onSaved: () => void;
   onCreated?: (recipe: Recipe) => void;
@@ -80,11 +84,30 @@ export function RecipeEditorModal({
   authorId,
   categories,
   tags,
+  dictionary: dictionaryProp,
   onClose,
   onSaved,
   onCreated,
 }: RecipeEditorModalProps) {
   const { lang, t } = useLanguage();
+  const [loadedDictionary, setLoadedDictionary] = useState<IngredientDictionaryItem[]>([]);
+  const dictionary = dictionaryProp && dictionaryProp.length > 0 ? dictionaryProp : loadedDictionary;
+
+  useEffect(() => {
+    if (dictionaryProp && dictionaryProp.length > 0) return;
+    let cancelled = false;
+    void ingredientDictionaryApi
+      .getAll()
+      .then((list) => {
+        if (!cancelled) setLoadedDictionary(list);
+      })
+      .catch(() => {
+        // ignore
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [dictionaryProp]);
   const [activeTab, setActiveTab] = useState<'meta' | 'ingredients' | 'steps'>('meta');
   const [currentRecipe, setCurrentRecipe] = useState<Recipe | null>(recipe);
 
@@ -610,14 +633,17 @@ export function RecipeEditorModal({
                 onSubmit={handleAddIngredient}
                 className="grid items-start gap-2.5 rounded-2xl border border-[#E6DDD0] bg-white p-4 sm:grid-cols-12"
               >
-                <input
-                  type="text"
-                  required
-                  value={ingName}
-                  onChange={(e) => setIngName(e.target.value)}
-                  placeholder="Tên nguyên liệu"
-                  className="rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-2 text-xs sm:col-span-4"
-                />
+                <div className="sm:col-span-4">
+                  <IngredientAutocompleteInput
+                    required
+                    value={ingName}
+                    onChange={setIngName}
+                    onSelectSuggestion={(item) => setIngUnit(item.defaultUnit)}
+                    dictionary={dictionary}
+                    placeholder={lang === 'vi' ? 'Tên nguyên liệu' : 'Ingredient name'}
+                    className="w-full rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-2 text-xs focus:border-[#C84B31] focus:bg-white focus:outline-none"
+                  />
+                </div>
                 <input
                   type="number"
                   min={0}

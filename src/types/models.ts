@@ -25,6 +25,14 @@ export interface RecipeStep {
   imageUrl: string | null;
 }
 
+export interface RecipeAuthor {
+  id: string;
+  displayName: string;
+  username: string;
+  avatarUrl: string | null;
+  role: UserRole;
+}
+
 export interface Recipe {
   id: string;
   title: string;
@@ -42,6 +50,7 @@ export interface Recipe {
   steps: RecipeStep[];
   status: RecipeStatus;
   authorId: string;
+  author?: RecipeAuthor | null;
   viewCount: number;
   averageRating?: number;
   reviewCount?: number;
@@ -70,6 +79,58 @@ export interface Tag {
   name: string;
   slug: string;
   createdAt: string;
+}
+
+export interface IngredientDictionaryItem {
+  id: string;
+  name: string;
+  slug: string;
+  category: string | null;
+  defaultUnit: string;
+  createdAt: string;
+}
+
+export type AnalyticsRange = '7d' | '30d' | 'all';
+
+export interface TopBookmarkedRecipeMetric {
+  recipeId: string;
+  title: string;
+  slug: string;
+  thumbnailUrl: string | null;
+  difficulty: RecipeDifficulty;
+  cookingTimeMinutes: number;
+  bookmarkCount: number;
+}
+
+export interface TopViewedRecipeMetric {
+  recipeId: string;
+  title: string;
+  slug: string;
+  thumbnailUrl: string | null;
+  difficulty: RecipeDifficulty;
+  cookingTimeMinutes: number;
+  viewCount: number;
+}
+
+export interface AiDailyUsagePoint {
+  date: string;
+  calls: number;
+  tokens: number;
+}
+
+export interface DashboardAnalytics {
+  range: AnalyticsRange;
+  topViewed: TopViewedRecipeMetric[];
+  topBookmarked: TopBookmarkedRecipeMetric[];
+  aiUsage: {
+    todayCalls: number;
+    todayTokens: number;
+    monthCalls: number;
+    monthTokens: number;
+    rangeCalls: number;
+    rangeTokens: number;
+    dailySeries: AiDailyUsagePoint[];
+  };
 }
 
 export interface User {

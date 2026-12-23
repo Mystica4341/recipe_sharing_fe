@@ -1,20 +1,36 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowRight,
   Clock,
+  Eye,
   Flame,
   RotateCcw,
   Search,
   SlidersHorizontal,
+  Star,
+  TrendingUp,
+  User as UserIcon,
   Users,
   X,
 } from 'lucide-react';
-import { bookmarkApi, categoryApi, getErrorMessage, recipeApi } from '../api';
+import {
+  bookmarkApi,
+  categoryApi,
+  getErrorMessage,
+  ingredientDictionaryApi,
+  recipeApi,
+} from '../api';
 import { RecipeCard } from '../components/RecipeCard';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
-import type { Category, PaginatedRecipes, Recipe, RecipeDifficulty } from '../types/models';
+import type {
+  Category,
+  IngredientDictionaryItem,
+  PaginatedRecipes,
+  Recipe,
+  RecipeDifficulty,
+} from '../types/models';
 import { formatRegionLabel, getRecipeThumbnail } from '../utils/recipeMedia';
 
 type TimeFilterKey = '' | 'under15' | '15to30' | '30to60' | 'over60';
@@ -34,6 +50,8 @@ export function LandingPage() {
   const keyword = searchParams.get('q')?.trim() ?? '';
   const selectedCategory = searchParams.get('category')?.trim() ?? '';
   const selectedTag = searchParams.get('tag')?.trim() ?? '';
+  const selectedAuthorId = searchParams.get('author')?.trim() ?? '';
+  const selectedAuthorNameParam = searchParams.get('authorName')?.trim() ?? '';
   const rawTime = searchParams.get('time') ?? '';
   const timeFilter: TimeFilterKey =
     rawTime === 'under15' || rawTime === '15to30' || rawTime === '30to60' || rawTime === 'over60'
@@ -51,6 +69,9 @@ export function LandingPage() {
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [topRecipes, setTopRecipes] = useState<Recipe[]>([]);
+  const [dictionary, setDictionary] = useState<IngredientDictionaryItem[]>([]);
+  const [searchFocused, setSearchFocused] = useState(false);
+  const searchBlurRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [feed, setFeed] = useState<PaginatedRecipes>({
     items: [],
     total: 0,
@@ -95,22 +116,41 @@ export function LandingPage() {
     return () => clearTimeout(timer);
   }, [searchDraft, updateParams]);
 
-  // Load categories & top viewed once
+  // Load categories, top viewed & ingredient dictionary once
   useEffect(() => {
     const loadStatic = async () => {
       try {
-        const [cats, top] = await Promise.all([
+        const [cats, top, dict] = await Promise.all([
           categoryApi.getAll(),
           recipeApi.getTopViewed(4),
+          ingredientDictionaryApi.getAll().catch(() => [] as IngredientDictionaryItem[]),
         ]);
         setCategories(cats);
         setTopRecipes(top);
+        setDictionary(dict);
       } catch {
         // Error banner handled by main feed loader
       }
     };
     void loadStatic();
   }, []);
+
+  const searchSuggestions = useMemo(() => {
+    const normalize = (s: string) =>
+      s
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[đĐ]/g, 'd')
+        .toLowerCase()
+        .trim();
+    const q = normalize(searchInput);
+    if (!q) return [];
+    return dictionary
+      .filter(
+        (item) => normalize(item.name).includes(q) || normalize(item.category ?? '').includes(q),
+      )
+      .slice(0, 5);
+  }, [searchInput, dictionary]);
 
   const activeBookmarkedIds = currentUser ? bookmarkedIds : new Set<string>();
 
@@ -150,6 +190,7 @@ export function LandingPage() {
       keyword: keyword || undefined,
       category: selectedCategory || undefined,
       tag: selectedTag || undefined,
+      authorId: selectedAuthorId || undefined,
       difficulty: difficulty || undefined,
       region: region || undefined,
       minCookingTime,
@@ -159,7 +200,17 @@ export function LandingPage() {
       page,
       limit: 9,
     });
-  }, [keyword, selectedCategory, selectedTag, timeFilter, difficulty, region, sortBy, page]);
+  }, [
+    keyword,
+    selectedCategory,
+    selectedTag,
+    selectedAuthorId,
+    timeFilter,
+    difficulty,
+    region,
+    sortBy,
+    page,
+  ]);
 
   const loadFeed = useCallback(async () => {
     setLoading(true);
@@ -226,15 +277,25 @@ export function LandingPage() {
     updateParams({ tag: null, page: null });
   };
 
+  const clearAuthor = () => {
+    updateParams({ author: null, authorName: null, page: null });
+  };
+
   const hasActiveFilters = Boolean(
     keyword ||
       selectedCategory ||
       selectedTag ||
+      selectedAuthorId ||
       timeFilter ||
       difficulty ||
       region ||
       sortBy !== 'latest',
   );
+
+  const selectedAuthorDisplayName =
+    selectedAuthorNameParam ||
+    feed.items[0]?.author?.displayName ||
+    (lang === 'vi' ? 'Đầu bếp' : 'Author');
 
   const featuredRecipe = topRecipes[0] ?? feed.items[0] ?? null;
 
@@ -253,44 +314,86 @@ export function LandingPage() {
             {t.home.heroSubtitle}
           </p>
 
-          {/* Search Bar */}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const trimmed = searchInput.trim();
-              setSearchDraft(null);
-              updateParams({ q: trimmed || null, page: null });
-            }}
-            className="mt-7 flex max-w-xl items-center rounded-full border border-[#D9CEBE] bg-white p-1.5 shadow-xs focus-within:border-[#C84B31]"
-          >
-            <Search className="ml-3.5 h-5 w-5 shrink-0 text-[#78716C]" />
-            <input
-              type="text"
-              value={searchInput}
-              onChange={(e) => setSearchDraft(e.target.value)}
-              placeholder={t.home.searchPlaceholder}
-              className="w-full bg-transparent px-3 py-2 text-sm text-[#1C1917] placeholder:text-[#A8A29E] focus:outline-none"
-            />
-            {searchInput && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchDraft(null);
-                  updateParams({ q: null, page: null });
-                }}
-                aria-label="Clear search"
-                className="mr-1.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[#78716C] transition hover:bg-[#F2ECE1] hover:text-[#1C1917] cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
-            <button
-              type="submit"
-              className="shrink-0 rounded-full bg-[#C84B31] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#A63A24] cursor-pointer"
+          {/* Search Bar with Master Ingredient Autocomplete */}
+          <div className="relative mt-7 max-w-xl">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const trimmed = searchInput.trim();
+                setSearchDraft(null);
+                setSearchFocused(false);
+                updateParams({ q: trimmed || null, page: null });
+              }}
+              className="flex items-center rounded-full border border-[#D9CEBE] bg-white p-1.5 shadow-xs focus-within:border-[#C84B31]"
             >
-              {t.home.searchBtn}
-            </button>
-          </form>
+              <Search className="ml-3.5 h-5 w-5 shrink-0 text-[#78716C]" />
+              <input
+                type="text"
+                value={searchInput}
+                onFocus={() => {
+                  if (searchBlurRef.current) clearTimeout(searchBlurRef.current);
+                  setSearchFocused(true);
+                }}
+                onBlur={() => {
+                  searchBlurRef.current = setTimeout(() => setSearchFocused(false), 160);
+                }}
+                onChange={(e) => setSearchDraft(e.target.value)}
+                placeholder={t.home.searchPlaceholder}
+                autoComplete="off"
+                className="w-full bg-transparent px-3 py-2 text-sm text-[#1C1917] placeholder:text-[#A8A29E] focus:outline-none"
+              />
+              {searchInput && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchDraft(null);
+                    updateParams({ q: null, page: null });
+                  }}
+                  aria-label="Clear search"
+                  className="mr-1.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[#78716C] transition hover:bg-[#F2ECE1] hover:text-[#1C1917] cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+              <button
+                type="submit"
+                className="shrink-0 rounded-full bg-[#C84B31] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#A63A24] cursor-pointer"
+              >
+                {t.home.searchBtn}
+              </button>
+            </form>
+
+            {searchFocused && searchSuggestions.length > 0 && (
+              <div className="absolute left-0 right-0 z-30 mt-2 overflow-hidden rounded-2xl border border-[#E6DDD0] bg-white shadow-xl">
+                <p className="border-b border-[#F2ECE1] bg-[#FAF7F2] px-4 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#78716C]">
+                  {lang === 'vi' ? 'Gợi ý từ Từ điển Nguyên liệu' : 'Ingredient Suggestions'}
+                </p>
+                <ul className="divide-y divide-[#F2ECE1]">
+                  {searchSuggestions.map((item) => (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          setSearchDraft(null);
+                          setSearchFocused(false);
+                          updateParams({ q: item.name, page: null });
+                        }}
+                        className="flex w-full items-center justify-between px-4 py-2.5 text-left text-xs transition hover:bg-[#FAF7F2] cursor-pointer"
+                      >
+                        <span className="font-semibold text-[#1C1917]">{item.name}</span>
+                        {item.category && (
+                          <span className="rounded-full bg-[#F2ECE1] px-2 py-0.5 text-[10px] font-medium text-[#57534E]">
+                            {item.category}
+                          </span>
+                        )}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Featured Editorial Card */}
@@ -336,6 +439,73 @@ export function LandingPage() {
           </div>
         )}
       </section>
+
+      {/* Dedicated Trending / Most Viewed Strip (hidden when filters or search are active) */}
+      {!hasActiveFilters && topRecipes.length > 0 && (
+        <section className="mt-10 border-b border-[#E6DDD0] pb-10">
+          <div className="mb-5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F8EBDF] text-[#C84B31]">
+                <TrendingUp className="h-4 w-4" />
+              </span>
+              <h2 className="font-editorial text-2xl font-semibold text-[#1C1917]">
+                {t.home.trendingSection}
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => updateParams({ sort: 'mostViewed', page: null })}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#C84B31] hover:underline cursor-pointer"
+            >
+              {lang === 'vi' ? 'Xem bảng xếp hạng' : 'View all popular'}
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {topRecipes.map((rec, index) => (
+              <Link
+                key={rec.id}
+                to={`/recipes/${rec.slug}`}
+                className="group flex items-center gap-3.5 rounded-2xl border border-[#E6DDD0] bg-white p-3 transition hover:-translate-y-0.5 hover:border-[#C84B31]/50 hover:shadow-sm"
+              >
+                <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-[#F2ECE1]">
+                  <img
+                    src={getRecipeThumbnail(rec)}
+                    alt={rec.title}
+                    loading="lazy"
+                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                  />
+                  <span className="absolute left-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#1C1917]/90 text-[10px] font-bold text-[#FAF7F2]">
+                    {index + 1}
+                  </span>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="line-clamp-2 font-editorial text-sm font-semibold leading-snug text-[#1C1917] transition group-hover:text-[#C84B31]">
+                    {rec.title}
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-center gap-2.5 text-[11px] text-[#78716C]">
+                    <span className="inline-flex items-center gap-0.5">
+                      <Eye className="h-3 w-3 text-[#C84B31]" />
+                      {rec.viewCount}
+                    </span>
+                    <span className="inline-flex items-center gap-0.5">
+                      <Clock className="h-3 w-3" />
+                      {rec.cookingTimeMinutes}p
+                    </span>
+                    {(rec.reviewCount ?? 0) > 0 && (
+                      <span className="inline-flex items-center gap-0.5 font-semibold text-[#1C1917]">
+                        <Star className="h-3 w-3 fill-[#D97706] text-[#D97706]" />
+                        {rec.averageRating?.toFixed(1)}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Category Pills + Smart Filter Controls */}
       <section className="mt-8 space-y-4">
@@ -446,6 +616,21 @@ export function LandingPage() {
                 type="button"
                 onClick={clearTag}
                 aria-label="Clear tag filter"
+                className="rounded-full p-0.5 hover:bg-white/20 cursor-pointer"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </span>
+          )}
+
+          {selectedAuthorId && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1C1917] px-3 py-1 text-xs font-semibold text-[#FAF7F2]">
+              <UserIcon className="h-3 w-3 text-[#F59E0B]" />
+              {selectedAuthorDisplayName}
+              <button
+                type="button"
+                onClick={clearAuthor}
+                aria-label="Clear author filter"
                 className="rounded-full p-0.5 hover:bg-white/20 cursor-pointer"
               >
                 <X className="h-3 w-3" />

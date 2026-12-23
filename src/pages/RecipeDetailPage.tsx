@@ -29,6 +29,7 @@ import {
   bookmarkApi,
   categoryApi,
   getErrorMessage,
+  ingredientDictionaryApi,
   recipeApi,
   recipeIngredientApi,
   recipeStepApi,
@@ -38,11 +39,13 @@ import {
 import { AiChefChatbox } from '../components/AiChefChatbox';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ImageUploader } from '../components/ImageUploader';
+import { IngredientAutocompleteInput } from '../components/IngredientAutocompleteInput';
 import { UnitSelect } from '../components/UnitSelect';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import type {
   Category,
+  IngredientDictionaryItem,
   Recipe,
   RecipeDifficulty,
   RecipeStep,
@@ -54,6 +57,7 @@ import {
   formatRegionLabel,
   getEmbedVideoUrl,
   getRecipeThumbnail,
+  getUserInitials,
   slugifyLabel,
 } from '../utils/recipeMedia';
 
@@ -149,9 +153,10 @@ export function RecipeDetailPage() {
   const [ratingSummary, setRatingSummary] = useState<ReviewRatingSummary | null>(null);
   const [bookmarked, setBookmarked] = useState(false);
 
-  // Taxonomy options for visual edit mode
+  // Taxonomy & ingredient dictionary options for visual edit mode
   const [allCategories, setAllCategories] = useState<Category[]>([]);
   const [allTags, setAllTags] = useState<Tag[]>([]);
+  const [dictionary, setDictionary] = useState<IngredientDictionaryItem[]>([]);
 
   // Visual edit mode (derived cleanly from ?edit=true + role permission)
   const wantEditParam = searchParams.get('edit') === 'true';
@@ -282,16 +287,23 @@ export function RecipeDetailPage() {
     };
   }, [slug, wantEditParam, t.recipe.notFound]);
 
-  // Load categories & tags lazily when entering Visual Edit Mode
+  // Load categories, tags & ingredient dictionary lazily when entering Visual Edit Mode
   useEffect(() => {
-    if (!editMode || (allCategories.length > 0 && allTags.length > 0)) return;
+    if (!editMode || (allCategories.length > 0 && allTags.length > 0 && dictionary.length > 0)) {
+      return;
+    }
     let cancelled = false;
     const loadTaxonomy = async () => {
       try {
-        const [cats, tgs] = await Promise.all([categoryApi.getAll(), tagApi.getAll()]);
+        const [cats, tgs, dict] = await Promise.all([
+          categoryApi.getAll(),
+          tagApi.getAll(),
+          ingredientDictionaryApi.getAll().catch(() => [] as IngredientDictionaryItem[]),
+        ]);
         if (!cancelled) {
           setAllCategories(cats);
           setAllTags(tgs);
+          setDictionary(dict);
         }
       } catch {
         // ignore
@@ -301,7 +313,7 @@ export function RecipeDetailPage() {
     return () => {
       cancelled = true;
     };
-  }, [editMode, allCategories.length, allTags.length]);
+  }, [editMode, allCategories.length, allTags.length, dictionary.length]);
 
   const isBookmarked = Boolean(currentUser && recipe && bookmarked);
 
@@ -1117,6 +1129,42 @@ export function RecipeDetailPage() {
 
               <p className="mt-4 text-base leading-relaxed text-[#57534E]">{recipe.description}</p>
 
+              {/* Clickable Author Byline */}
+              {recipe.author && (
+                <Link
+                  to={`/?author=${encodeURIComponent(recipe.author.id)}&authorName=${encodeURIComponent(recipe.author.displayName)}`}
+                  className="group mt-5 inline-flex items-center gap-3 rounded-2xl border border-[#E6DDD0] bg-white px-3.5 py-2 transition hover:border-[#C84B31] hover:bg-[#FFF9F6]"
+                >
+                  {recipe.author.avatarUrl &&
+                  !recipe.author.avatarUrl.includes('res.cloudinary.com/demo/') ? (
+                    <img
+                      src={recipe.author.avatarUrl}
+                      alt={recipe.author.displayName}
+                      referrerPolicy="no-referrer"
+                      className="h-9 w-9 shrink-0 rounded-full border border-[#E6DDD0] object-cover"
+                    />
+                  ) : (
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#1C1917] text-xs font-bold text-[#FAF7F2] transition group-hover:bg-[#C84B31]">
+                      {getUserInitials(recipe.author.displayName)}
+                    </span>
+                  )}
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-sm font-semibold text-[#1C1917] transition group-hover:text-[#C84B31]">
+                        {recipe.author.displayName}
+                      </span>
+                      <span className="rounded-full bg-[#F8EBDF] px-2 py-0.5 text-[10px] font-bold text-[#C84B31]">
+                        {recipe.author.role}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#78716C]">
+                      @{recipe.author.username} ·{' '}
+                      {lang === 'vi' ? 'Xem các món của tác giả →' : 'View author recipes →'}
+                    </p>
+                  </div>
+                </Link>
+              )}
+
               {/* Meta stats */}
               <div className="mt-6 flex flex-wrap items-center gap-5 border-y border-[#E6DDD0] py-4 text-sm text-[#1C1917]">
                 <span className="inline-flex items-center gap-1.5">
@@ -1347,12 +1395,13 @@ export function RecipeDetailPage() {
                 onSubmit={handleAddIngredient}
                 className="mt-4 space-y-2 rounded-2xl border border-[#E6DDD0] bg-[#FAF7F2] p-3"
               >
-                <input
-                  type="text"
+                <IngredientAutocompleteInput
                   required
                   value={newIngName}
-                  onChange={(e) => setNewIngName(e.target.value)}
-                  placeholder="Tên nguyên liệu"
+                  onChange={setNewIngName}
+                  onSelectSuggestion={(item) => setNewIngUnit(item.defaultUnit)}
+                  dictionary={dictionary}
+                  placeholder={lang === 'vi' ? 'Tên nguyên liệu' : 'Ingredient name'}
                   className="w-full rounded-xl border border-[#E6DDD0] bg-white px-3 py-1.5 text-xs focus:border-[#C84B31] focus:outline-none"
                 />
                 <div className="grid grid-cols-12 items-start gap-2">

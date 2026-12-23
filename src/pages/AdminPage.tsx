@@ -1,49 +1,66 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Ban,
-  BookOpen,
   CheckCircle2,
   Eye,
   EyeOff,
   FileEdit,
-  FolderKanban,
   Lock,
   Megaphone,
   Pencil,
   Plus,
   RotateCcw,
+  Search,
   Send,
-  Sparkles,
   Trash2,
-  Users,
 } from 'lucide-react';
 import {
+  analyticsApi,
   categoryApi,
   getErrorMessage,
+  ingredientDictionaryApi,
   notificationApi,
   recipeApi,
   reviewApi,
   tagApi,
   userApi,
 } from '../api';
+import { AdminAnalyticsPanel } from '../components/AdminAnalyticsPanel';
+import { AdminTaxonomyPanel } from '../components/AdminTaxonomyPanel';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { RecipeEditorModal } from '../components/RecipeEditorModal';
 import { UserDetailModal } from '../components/UserDetailModal';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import type {
+  AnalyticsRange,
   Category,
+  DashboardAnalytics,
+  IngredientDictionaryItem,
   NotificationType,
   Recipe,
+  RecipeStatus,
   Review,
   Tag,
   User,
   UserRole,
+  UserStatus,
 } from '../types/models';
 import { getRecipeThumbnail, getUserInitials } from '../utils/recipeMedia';
 
 type AdminTab = 'dashboard' | 'recipes' | 'taxonomy' | 'moderation';
+
+const ADMIN_PAGE_SIZE = 10;
+
+function normalizeQuery(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .trim();
+}
 
 export function AdminPage() {
   const { lang, t } = useLanguage();
@@ -52,22 +69,32 @@ export function AdminPage() {
 
   const [tab, setTab] = useState<AdminTab>('dashboard');
   const [recipes, setRecipes] = useState<Recipe[]>([]);
-  const [topRecipes, setTopRecipes] = useState<Recipe[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [tags, setTags] = useState<Tag[]>([]);
+  const [dictionary, setDictionary] = useState<IngredientDictionaryItem[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [selectedRecipeReviews, setSelectedRecipeReviews] = useState<Review[]>([]);
   const [moderationRecipeId, setModerationRecipeId] = useState('');
+
+  // Analytics state
+  const [analyticsRange, setAnalyticsRange] = useState<AnalyticsRange>('7d');
+  const [analytics, setAnalytics] = useState<DashboardAnalytics | null>(null);
+
+  // Admin Recipes search, filter & pagination (10/page)
+  const [recipeSearch, setRecipeSearch] = useState('');
+  const [recipeStatusFilter, setRecipeStatusFilter] = useState<'ALL' | RecipeStatus>('ALL');
+  const [recipePage, setRecipePage] = useState(1);
+
+  // Admin Users search, filter & pagination (10/page)
+  const [userSearch, setUserSearch] = useState('');
+  const [userStatusFilter, setUserStatusFilter] = useState<'ALL' | UserStatus>('ALL');
+  const [userRoleFilter, setUserRoleFilter] = useState<'ALL' | UserRole>('ALL');
+  const [userPage, setUserPage] = useState(1);
 
   // Modal state
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingRecipe, setEditingRecipe] = useState<Recipe | null>(null);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
-
-  // Taxonomy creation forms
-  const [newCatName, setNewCatName] = useState('');
-  const [newCatDesc, setNewCatDesc] = useState('');
-  const [newTagName, setNewTagName] = useState('');
 
   // Broadcast notification form
   const [broadcastType, setBroadcastType] = useState<NotificationType>('SYSTEM_ANNOUNCEMENT');
@@ -89,17 +116,19 @@ export function AdminPage() {
   const loadAll = useCallback(async () => {
     if (!isChefOrAdmin) return;
     try {
-      const [allRecs, top, cats, tgs, usrs] = await Promise.all([
+      const [allRecs, dash, cats, tgs, dict, usrs] = await Promise.all([
         recipeApi.getAll(isAdmin),
-        recipeApi.getTopViewed(5),
+        analyticsApi.getDashboard(analyticsRange).catch(() => null),
         categoryApi.getAll(),
         tagApi.getAll(),
+        ingredientDictionaryApi.getAll().catch(() => [] as IngredientDictionaryItem[]),
         isAdmin ? userApi.getAll(true) : Promise.resolve<User[]>([]),
       ]);
       setRecipes(allRecs);
-      setTopRecipes(top);
+      setAnalytics(dash);
       setCategories(cats);
       setTags(tgs);
+      setDictionary(dict);
       setUsers(usrs);
       setError(null);
 
@@ -111,25 +140,25 @@ export function AdminPage() {
     } finally {
       setLoading(false);
     }
-  }, [isAdmin, isChefOrAdmin, moderationRecipeId, t.common.backendOffline]);
+  }, [analyticsRange, isAdmin, isChefOrAdmin, moderationRecipeId, t.common.backendOffline]);
 
   useEffect(() => {
     if (loadingAuth || !isChefOrAdmin) return;
     let cancelled = false;
     const init = async () => {
       try {
-        const [allRecs, top, cats, tgs, usrs] = await Promise.all([
+        const [allRecs, cats, tgs, dict, usrs] = await Promise.all([
           recipeApi.getAll(isAdmin),
-          recipeApi.getTopViewed(5),
           categoryApi.getAll(),
           tagApi.getAll(),
+          ingredientDictionaryApi.getAll().catch(() => [] as IngredientDictionaryItem[]),
           isAdmin ? userApi.getAll(true) : Promise.resolve<User[]>([]),
         ]);
         if (cancelled) return;
         setRecipes(allRecs);
-        setTopRecipes(top);
         setCategories(cats);
         setTags(tgs);
+        setDictionary(dict);
         setUsers(usrs);
         setError(null);
         if (allRecs.length > 0) {
@@ -146,6 +175,61 @@ export function AdminPage() {
       cancelled = true;
     };
   }, [isAdmin, isChefOrAdmin, loadingAuth, t.common.backendOffline]);
+
+  // Load Analytics dashboard whenever range changes
+  useEffect(() => {
+    if (loadingAuth || !isChefOrAdmin) return;
+    let cancelled = false;
+    const loadAnalytics = async () => {
+      try {
+        const dash = await analyticsApi.getDashboard(analyticsRange);
+        if (!cancelled) setAnalytics(dash);
+      } catch {
+        // ignore secondary analytics error
+      }
+    };
+    void loadAnalytics();
+    return () => {
+      cancelled = true;
+    };
+  }, [analyticsRange, isChefOrAdmin, loadingAuth]);
+
+  const filteredRecipes = useMemo(() => {
+    const q = normalizeQuery(recipeSearch);
+    return recipes.filter((r) => {
+      if (recipeStatusFilter !== 'ALL' && r.status !== recipeStatusFilter) return false;
+      if (!q) return true;
+      return normalizeQuery(r.title).includes(q) || normalizeQuery(r.slug).includes(q);
+    });
+  }, [recipes, recipeSearch, recipeStatusFilter]);
+
+  const recipeTotalPages = Math.max(1, Math.ceil(filteredRecipes.length / ADMIN_PAGE_SIZE));
+  const safeRecipePage = Math.min(recipePage, recipeTotalPages);
+  const paginatedRecipes = filteredRecipes.slice(
+    (safeRecipePage - 1) * ADMIN_PAGE_SIZE,
+    safeRecipePage * ADMIN_PAGE_SIZE,
+  );
+
+  const filteredUsers = useMemo(() => {
+    const q = normalizeQuery(userSearch);
+    return users.filter((u) => {
+      if (userStatusFilter !== 'ALL' && u.status !== userStatusFilter) return false;
+      if (userRoleFilter !== 'ALL' && u.role !== userRoleFilter) return false;
+      if (!q) return true;
+      return (
+        normalizeQuery(u.displayName).includes(q) ||
+        normalizeQuery(u.username).includes(q) ||
+        normalizeQuery(u.email).includes(q)
+      );
+    });
+  }, [users, userSearch, userStatusFilter, userRoleFilter]);
+
+  const userTotalPages = Math.max(1, Math.ceil(filteredUsers.length / ADMIN_PAGE_SIZE));
+  const safeUserPage = Math.min(userPage, userTotalPages);
+  const paginatedUsers = filteredUsers.slice(
+    (safeUserPage - 1) * ADMIN_PAGE_SIZE,
+    safeUserPage * ADMIN_PAGE_SIZE,
+  );
 
   useEffect(() => {
     if (!isAdmin || !moderationRecipeId) return;
@@ -209,34 +293,6 @@ export function AdminPage() {
       else if (action === 'draft') await recipeApi.moveToDraft(id);
       else if (action === 'delete') await recipeApi.softDelete(id);
       else if (action === 'restore') await recipeApi.restore(id);
-      await loadAll();
-    } catch (err) {
-      setError(getErrorMessage(err));
-    }
-  };
-
-  const handleCreateCategory = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newCatName.trim()) return;
-    try {
-      await categoryApi.create({
-        name: newCatName.trim(),
-        description: newCatDesc.trim() || null,
-      });
-      setNewCatName('');
-      setNewCatDesc('');
-      await loadAll();
-    } catch (err) {
-      setError(getErrorMessage(err));
-    }
-  };
-
-  const handleCreateTag = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newTagName.trim()) return;
-    try {
-      await tagApi.create({ name: newTagName.trim() });
-      setNewTagName('');
       await loadAll();
     } catch (err) {
       setError(getErrorMessage(err));
@@ -387,122 +443,85 @@ export function AdminPage() {
         </div>
       ) : (
         <>
-          {/* TAB 1: DASHBOARD */}
+          {/* TAB 1: DASHBOARD ANALYTICS */}
           {tab === 'dashboard' && (
-            <div className="mt-8 space-y-8">
-              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-                <div className="rounded-2xl border border-[#E6DDD0] bg-white p-5">
-                  <div className="flex items-center justify-between text-xs font-semibold text-[#78716C]">
-                    <span>{t.admin.totalRecipes}</span>
-                    <BookOpen className="h-4 w-4 text-[#C84B31]" />
-                  </div>
-                  <p className="font-editorial mt-2 text-3xl font-bold text-[#1C1917]">
-                    {recipes.length}
-                  </p>
-                  <p className="mt-1 text-xs text-[#35684E]">
-                    {publishedCount} {t.admin.publishedRecipes}
-                  </p>
-                </div>
+            <AdminAnalyticsPanel
+              analytics={analytics}
+              range={analyticsRange}
+              onRangeChange={setAnalyticsRange}
+              totalRecipes={recipes.length}
+              publishedCount={publishedCount}
+              totalUsers={users.length}
+              totalCategories={categories.length}
+              totalTags={tags.length}
+              totalDictionary={dictionary.length}
+              isAdmin={isAdmin}
+            />
+          )}
 
-                {isAdmin && (
-                  <div className="rounded-2xl border border-[#E6DDD0] bg-white p-5">
-                    <div className="flex items-center justify-between text-xs font-semibold text-[#78716C]">
-                      <span>{t.admin.totalUsers}</span>
-                      <Users className="h-4 w-4 text-[#C84B31]" />
-                    </div>
-                    <p className="font-editorial mt-2 text-3xl font-bold text-[#1C1917]">
-                      {users.length}
-                    </p>
-                  </div>
-                )}
-
-                <div className="rounded-2xl border border-[#E6DDD0] bg-white p-5">
-                  <div className="flex items-center justify-between text-xs font-semibold text-[#78716C]">
-                    <span>{t.admin.totalCategories}</span>
-                    <FolderKanban className="h-4 w-4 text-[#C84B31]" />
-                  </div>
-                  <p className="font-editorial mt-2 text-3xl font-bold text-[#1C1917]">
-                    {categories.length} / {tags.length}
-                  </p>
+          {/* TAB 2: RECIPES CMS (with Search, Status Filter & 10/page Pagination) */}
+          {tab === 'recipes' && (
+            <div className="mt-8 space-y-4">
+              <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#E6DDD0] bg-white p-4">
+                <div className="relative flex-1 min-w-[220px]">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78716C]" />
+                  <input
+                    type="text"
+                    value={recipeSearch}
+                    onChange={(e) => {
+                      setRecipeSearch(e.target.value);
+                      setRecipePage(1);
+                    }}
+                    placeholder={
+                      lang === 'vi' ? 'Tìm công thức theo tên hoặc slug...' : 'Search recipes...'
+                    }
+                    className="w-full rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] py-2 pl-9 pr-3 text-xs focus:border-[#C84B31] focus:bg-white focus:outline-none"
+                  />
                 </div>
-
-                <div className="rounded-2xl border border-[#E6DDD0] bg-white p-5">
-                  <div className="flex items-center justify-between text-xs font-semibold text-[#78716C]">
-                    <span>{t.admin.aiTokens}</span>
-                    <Sparkles className="h-4 w-4 text-[#C84B31]" />
-                  </div>
-                  <p className="font-editorial mt-2 text-3xl font-bold text-[#1C1917]">500</p>
-                  <p className="mt-1 text-xs text-[#78716C]">gemini-2.5-flash (seed)</p>
-                </div>
+                <select
+                  aria-label={t.admin.colStatus}
+                  value={recipeStatusFilter}
+                  onChange={(e) => {
+                    setRecipeStatusFilter(e.target.value as 'ALL' | RecipeStatus);
+                    setRecipePage(1);
+                  }}
+                  className="rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-2 text-xs font-medium"
+                >
+                  <option value="ALL">{lang === 'vi' ? 'Mọi trạng thái' : 'All statuses'}</option>
+                  <option value="PUBLISHED">{t.status.PUBLISHED}</option>
+                  <option value="DRAFT">{t.status.DRAFT}</option>
+                  <option value="HIDDEN">{t.status.HIDDEN}</option>
+                  {isAdmin && <option value="DELETED">{t.status.DELETED}</option>}
+                </select>
+                <span className="text-xs font-medium text-[#78716C]">
+                  {filteredRecipes.length} / {recipes.length}
+                </span>
               </div>
 
-              <div className="rounded-2xl border border-[#E6DDD0] bg-white p-6">
-                <h2 className="font-editorial text-xl font-semibold text-[#1C1917]">
-                  {t.admin.topViewedTitle}
-                </h2>
-                <div className="mt-4 overflow-x-auto">
+              <div className="overflow-hidden rounded-2xl border border-[#E6DDD0] bg-white">
+                <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm">
-                    <thead className="border-b border-[#F2ECE1] text-xs uppercase text-[#78716C]">
+                    <thead className="border-b border-[#E6DDD0] bg-[#FAF7F2] text-xs uppercase text-[#78716C]">
                       <tr>
-                        <th className="py-2.5 pr-4">{t.admin.colRecipe}</th>
-                        <th className="py-2.5 pr-4">{t.admin.colDifficulty}</th>
-                        <th className="py-2.5 pr-4">{t.admin.colTime}</th>
-                        <th className="py-2.5 text-right">{t.admin.colViews}</th>
+                        <th className="px-5 py-3.5">{t.admin.colRecipe}</th>
+                        <th className="px-4 py-3.5">{t.admin.colStatus}</th>
+                        <th className="px-4 py-3.5">{t.admin.colIngredientsSteps}</th>
+                        <th className="px-4 py-3.5">{t.admin.colViews}</th>
+                        <th className="px-5 py-3.5 text-right">{t.admin.colActions}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#F2ECE1]">
-                      {topRecipes.map((r) => (
-                        <tr key={r.id} className="hover:bg-[#FAF7F2]/70">
-                          <td className="py-3 pr-4">
-                            <Link
-                              to={`/recipes/${r.slug}`}
-                              className="group flex items-center gap-3"
-                            >
-                              <img
-                                src={getRecipeThumbnail(r)}
-                                alt={r.title}
-                                className="h-9 w-12 shrink-0 rounded-lg border border-[#E6DDD0] bg-[#F2ECE1] object-cover"
-                              />
-                              <span className="font-medium text-[#1C1917] transition group-hover:text-[#C84B31]">
-                                {r.title}
-                              </span>
-                            </Link>
-                          </td>
-                          <td className="py-3 pr-4 text-xs text-[#57534E]">
-                            {t.difficulty[r.difficulty]}
-                          </td>
-                          <td className="py-3 pr-4 text-xs text-[#57534E]">
-                            {r.cookingTimeMinutes} {t.recipe.mins}
-                          </td>
-                          <td className="py-3 text-right font-semibold text-[#C84B31]">
-                            {r.viewCount}
+                      {paginatedRecipes.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="px-5 py-10 text-center text-xs text-[#78716C]">
+                            {lang === 'vi'
+                              ? 'Không có công thức phù hợp bộ lọc.'
+                              : 'No matching recipes.'}
                           </td>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* TAB 2: RECIPES CMS */}
-          {tab === 'recipes' && (
-            <div className="mt-8 overflow-hidden rounded-2xl border border-[#E6DDD0] bg-white">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="border-b border-[#E6DDD0] bg-[#FAF7F2] text-xs uppercase text-[#78716C]">
-                    <tr>
-                      <th className="px-5 py-3.5">{t.admin.colRecipe}</th>
-                      <th className="px-4 py-3.5">{t.admin.colStatus}</th>
-                      <th className="px-4 py-3.5">{t.admin.colIngredientsSteps}</th>
-                      <th className="px-4 py-3.5">{t.admin.colViews}</th>
-                      <th className="px-5 py-3.5 text-right">{t.admin.colActions}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#F2ECE1]">
-                    {recipes.map((recipe) => {
-                      const canEdit = isAdmin || recipe.authorId === currentUser?.id;
+                      ) : (
+                        paginatedRecipes.map((recipe) => {
+                          const canEdit = isAdmin || recipe.authorId === currentUser?.id;
                       return (
                         <tr key={recipe.id} className="hover:bg-[#FAF7F2]/60">
                           <td className="px-5 py-3.5">
@@ -625,133 +644,54 @@ export function AdminPage() {
                             </div>
                           </td>
                         </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                        );
+                      })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </div>
+
+              {recipeTotalPages > 1 && (
+                <div className="flex items-center justify-between rounded-2xl border border-[#E6DDD0] bg-white px-5 py-3 text-xs">
+                  <span className="text-[#78716C]">
+                    {lang === 'vi'
+                      ? `Trang ${safeRecipePage} / ${recipeTotalPages}`
+                      : `Page ${safeRecipePage} / ${recipeTotalPages}`}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={safeRecipePage <= 1}
+                      onClick={() => setRecipePage((p) => Math.max(1, p - 1))}
+                      className="rounded-full border border-[#E6DDD0] px-3.5 py-1.5 font-semibold text-[#1C1917] disabled:opacity-40 hover:border-[#1C1917] cursor-pointer"
+                    >
+                      {t.home.prevPage}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={safeRecipePage >= recipeTotalPages}
+                      onClick={() => setRecipePage((p) => Math.min(recipeTotalPages, p + 1))}
+                      className="rounded-full border border-[#E6DDD0] px-3.5 py-1.5 font-semibold text-[#1C1917] disabled:opacity-40 hover:border-[#1C1917] cursor-pointer"
+                    >
+                      {t.home.nextPage}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
-          {/* TAB 3: CATEGORIES & TAGS (ADMIN ONLY) */}
+          {/* TAB 3: CATEGORIES, TAGS & MASTER INGREDIENT DICTIONARY (ADMIN ONLY) */}
           {isAdmin && tab === 'taxonomy' && (
-            <div className="mt-8 grid gap-6 lg:grid-cols-2">
-              <div className="rounded-2xl border border-[#E6DDD0] bg-white p-6">
-                <h2 className="font-editorial text-xl font-semibold text-[#1C1917]">
-                  {t.admin.categoriesHeading}
-                </h2>
-                <form
-                  onSubmit={handleCreateCategory}
-                  className="mt-4 flex flex-col gap-2 sm:flex-row"
-                >
-                  <input
-                    type="text"
-                    required
-                    value={newCatName}
-                    onChange={(e) => setNewCatName(e.target.value)}
-                    placeholder={t.admin.catNamePlaceholder}
-                    className="flex-1 rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-2 text-xs"
-                  />
-                  <input
-                    type="text"
-                    value={newCatDesc}
-                    onChange={(e) => setNewCatDesc(e.target.value)}
-                    placeholder={t.admin.catDescPlaceholder}
-                    className="flex-1 rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-2 text-xs"
-                  />
-                  <button
-                    type="submit"
-                    className="rounded-xl bg-[#1C1917] px-4 py-2 text-xs font-semibold text-white hover:bg-[#C84B31] cursor-pointer"
-                  >
-                    {t.admin.addBtn}
-                  </button>
-                </form>
-
-                <ul className="mt-4 divide-y divide-[#F2ECE1]">
-                  {categories.map((cat) => (
-                    <li key={cat.id} className="flex items-center justify-between py-2.5 text-sm">
-                      <div>
-                        <span className="font-semibold text-[#1C1917]">{cat.name}</span>
-                        <span className="ml-2 text-xs text-[#78716C]">/{cat.slug}</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setPendingConfirm({
-                            title: lang === 'vi' ? 'Xóa danh mục?' : 'Delete category?',
-                            message:
-                              lang === 'vi'
-                                ? `Bạn có chắc muốn xóa danh mục "${cat.name}" không?`
-                                : `Are you sure you want to delete category "${cat.name}"?`,
-                            confirmLabel: t.admin.delete,
-                            onConfirm: async () => {
-                              await categoryApi.remove(cat.id);
-                              await loadAll();
-                            },
-                          })
-                        }
-                        className="rounded-lg p-1 text-[#A8A29E] hover:bg-red-50 hover:text-red-600 cursor-pointer"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <div className="rounded-2xl border border-[#E6DDD0] bg-white p-6">
-                <h2 className="font-editorial text-xl font-semibold text-[#1C1917]">
-                  {t.admin.tagsHeading}
-                </h2>
-                <form onSubmit={handleCreateTag} className="mt-4 flex gap-2">
-                  <input
-                    type="text"
-                    required
-                    value={newTagName}
-                    onChange={(e) => setNewTagName(e.target.value)}
-                    placeholder={t.admin.tagNamePlaceholder}
-                    className="flex-1 rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-2 text-xs"
-                  />
-                  <button
-                    type="submit"
-                    className="rounded-xl bg-[#1C1917] px-4 py-2 text-xs font-semibold text-white hover:bg-[#C84B31] cursor-pointer"
-                  >
-                    {t.admin.addBtn}
-                  </button>
-                </form>
-
-                <div className="mt-4 flex flex-wrap gap-2">
-                  {tags.map((tag) => (
-                    <span
-                      key={tag.id}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-[#E6DDD0] bg-[#FAF7F2] px-3 py-1 text-xs font-medium text-[#1C1917]"
-                    >
-                      #{tag.name}
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setPendingConfirm({
-                            title: lang === 'vi' ? 'Xóa thẻ (tag)?' : 'Delete tag?',
-                            message:
-                              lang === 'vi'
-                                ? `Bạn có chắc muốn xóa thẻ "#${tag.name}" không?`
-                                : `Are you sure you want to delete tag "#${tag.name}"?`,
-                            confirmLabel: t.admin.delete,
-                            onConfirm: async () => {
-                              await tagApi.remove(tag.id);
-                              await loadAll();
-                            },
-                          })
-                        }
-                        className="text-[#A8A29E] hover:text-red-600 cursor-pointer"
-                      >
-                        ×
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </div>
+            <AdminTaxonomyPanel
+              categories={categories}
+              tags={tags}
+              dictionary={dictionary}
+              onReload={loadAll}
+              onError={setError}
+              onRequestConfirm={setPendingConfirm}
+            />
           )}
 
           {/* TAB 4: USERS, REVIEWS & BROADCAST (ADMIN ONLY) */}
@@ -759,11 +699,69 @@ export function AdminPage() {
             <div className="mt-8 space-y-6">
               <div className="grid gap-6 lg:grid-cols-2">
                 <div className="rounded-2xl border border-[#E6DDD0] bg-white p-6">
-                  <h2 className="font-editorial text-xl font-semibold text-[#1C1917]">
-                    {t.admin.usersHeading}
-                  </h2>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="font-editorial text-xl font-semibold text-[#1C1917]">
+                      {t.admin.usersHeading}
+                    </h2>
+                    <span className="text-xs font-medium text-[#78716C]">
+                      {filteredUsers.length} / {users.length}
+                    </span>
+                  </div>
+
+                  {/* Users Search & Filters */}
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <div className="relative flex-1 min-w-[160px]">
+                      <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#78716C]" />
+                      <input
+                        type="text"
+                        value={userSearch}
+                        onChange={(e) => {
+                          setUserSearch(e.target.value);
+                          setUserPage(1);
+                        }}
+                        placeholder={
+                          lang === 'vi' ? 'Tìm tên, username, email...' : 'Search name, username...'
+                        }
+                        className="w-full rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] py-1.5 pl-8 pr-2.5 text-xs focus:border-[#C84B31] focus:bg-white focus:outline-none"
+                      />
+                    </div>
+                    <select
+                      aria-label="Filter users by role"
+                      value={userRoleFilter}
+                      onChange={(e) => {
+                        setUserRoleFilter(e.target.value as 'ALL' | UserRole);
+                        setUserPage(1);
+                      }}
+                      className="rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-2.5 py-1.5 text-xs font-medium"
+                    >
+                      <option value="ALL">{lang === 'vi' ? 'Mọi vai trò' : 'All roles'}</option>
+                      <option value="USER">USER</option>
+                      <option value="CHEF">CHEF</option>
+                      <option value="ADMIN">ADMIN</option>
+                    </select>
+                    <select
+                      aria-label="Filter users by status"
+                      value={userStatusFilter}
+                      onChange={(e) => {
+                        setUserStatusFilter(e.target.value as 'ALL' | UserStatus);
+                        setUserPage(1);
+                      }}
+                      className="rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] px-2.5 py-1.5 text-xs font-medium"
+                    >
+                      <option value="ALL">{lang === 'vi' ? 'Mọi trạng thái' : 'All status'}</option>
+                      <option value="ACTIVE">{t.status.ACTIVE}</option>
+                      <option value="BANNED">{t.status.BANNED}</option>
+                      <option value="DELETED">{t.status.DELETED}</option>
+                    </select>
+                  </div>
+
                   <ul className="mt-4 divide-y divide-[#F2ECE1]">
-                    {users.map((u) => {
+                    {paginatedUsers.length === 0 ? (
+                      <li className="py-6 text-center text-xs text-[#78716C]">
+                        {lang === 'vi' ? 'Không có người dùng phù hợp.' : 'No matching users.'}
+                      </li>
+                    ) : (
+                      paginatedUsers.map((u) => {
                       const hasAvatar =
                         Boolean(u.avatarUrl) &&
                         !u.avatarUrl?.includes('res.cloudinary.com/demo/');
@@ -858,9 +856,36 @@ export function AdminPage() {
                             )}
                           </div>
                         </li>
-                      );
-                    })}
+                        );
+                      })
+                    )}
                   </ul>
+
+                  {userTotalPages > 1 && (
+                    <div className="mt-4 flex items-center justify-between border-t border-[#F2ECE1] pt-3 text-xs">
+                      <span className="text-[#78716C]">
+                        {safeUserPage} / {userTotalPages}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={safeUserPage <= 1}
+                          onClick={() => setUserPage((p) => Math.max(1, p - 1))}
+                          className="rounded-full border border-[#E6DDD0] px-3 py-1 font-semibold text-[#1C1917] disabled:opacity-40 cursor-pointer"
+                        >
+                          {t.home.prevPage}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={safeUserPage >= userTotalPages}
+                          onClick={() => setUserPage((p) => Math.min(userTotalPages, p + 1))}
+                          className="rounded-full border border-[#E6DDD0] px-3 py-1 font-semibold text-[#1C1917] disabled:opacity-40 cursor-pointer"
+                        >
+                          {t.home.nextPage}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="rounded-2xl border border-[#E6DDD0] bg-white p-6">
@@ -985,6 +1010,7 @@ export function AdminPage() {
           authorId={authorId}
           categories={categories}
           tags={tags}
+          dictionary={dictionary}
           onClose={() => setEditorOpen(false)}
           onSaved={() => void loadAll()}
           onCreated={(created) => {

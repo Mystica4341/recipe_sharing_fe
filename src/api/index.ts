@@ -6,6 +6,8 @@ export { recipeIngredientApi } from './recipeIngredientApi';
 export { recipeStepApi } from './recipeStepApi';
 export { categoryApi } from './categoryApi';
 export { tagApi } from './tagApi';
+export { ingredientDictionaryApi } from './ingredientDictionaryApi';
+export { analyticsApi } from './analyticsApi';
 export { userApi } from './userApi';
 export { bookmarkApi } from './bookmarkApi';
 export { reviewApi } from './reviewApi';
