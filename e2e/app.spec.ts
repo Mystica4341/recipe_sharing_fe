@@ -173,9 +173,16 @@ test.describe('Recipe Sharing Platform — Live Edge E2E (Guest & JWT Auth)', ()
     await expect(page.getByLabel('Đơn vị đo')).toBeVisible();
   });
 
-  test('Auth page renders real Google Sign-In widget and Admin can upload image to Cloudinary', async ({
+  test('Auth page renders real Google Sign-In widget and ImageUploader defers Cloudinary upload until Save (zero orphan uploads on cancel)', async ({
     page,
   }) => {
+    const uploadRequests: string[] = [];
+    page.on('request', (req) => {
+      if (req.url().includes('/api/media/upload') && req.method() === 'POST') {
+        uploadRequests.push(req.url());
+      }
+    });
+
     await page.goto('/auth');
 
     // Placeholder disabled button should NOT appear when VITE_GOOGLE_CLIENT_ID is configured
@@ -184,15 +191,14 @@ test.describe('Recipe Sharing Platform — Live Edge E2E (Guest & JWT Auth)', ()
       timeout: 10_000,
     });
 
-    // Sign in as ADMIN and test Cloudinary upload inside RecipeEditorModal
+    // Sign in as ADMIN and stage a local PNG inside RecipeEditorModal
     await page.getByRole('button', { name: /Admin Chef/i }).click();
     await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
     await expect(page).toHaveURL(/\/admin$/);
 
     await page.getByRole('button', { name: 'Tạo công thức mới' }).click();
-    await expect(page.getByRole('button', { name: 'Upload Cloudinary' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Chọn ảnh' })).toBeVisible();
 
-    // Upload a real 1x1 PNG buffer via the hidden file input
     const tinyPng = Buffer.from(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
       'base64',
@@ -203,8 +209,14 @@ test.describe('Recipe Sharing Platform — Live Edge E2E (Guest & JWT Auth)', ()
       buffer: tinyPng,
     });
 
-    const urlInput = page.getByTestId('image-url-input-recipes');
-    await expect(urlInput).toHaveValue(/^https:\/\/res\.cloudinary\.com\//, { timeout: 15_000 });
+    // Local preview + "Chờ lưu" badge appear immediately, with ZERO Cloudinary upload requests yet
+    await expect(page.getByTestId('image-pending-badge-recipes')).toBeVisible();
+    await expect(page.locator('img[alt="Preview"]')).toHaveAttribute('src', /^blob:/);
+    expect(uploadRequests).toHaveLength(0);
+
+    // Canceling modal discards staged file with zero orphan uploads to Cloudinary
+    await page.getByRole('button', { name: 'Hủy' }).click();
+    expect(uploadRequests).toHaveLength(0);
   });
 
   test('Profile page, Notifications center, clickable #tag filter, and 404 page work cleanly', async ({

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { X } from 'lucide-react';
 import { getErrorMessage, userApi } from '../api';
 import { useAuth } from '../context/AuthContext';
+import { resolveImageBeforeSave, rollbackUploadedMedia } from '../utils/deferredMedia';
 import { ImageUploader } from './ImageUploader';
 
 interface AvatarUploadModalProps {
@@ -10,7 +11,12 @@ interface AvatarUploadModalProps {
 
 export function AvatarUploadModal({ onClose }: AvatarUploadModalProps) {
   const { currentUser, refreshProfile } = useAuth();
-  const [avatarUrl, setAvatarUrl] = useState(currentUser?.avatarUrl ?? '');
+  const [avatarUrl, setAvatarUrl] = useState(
+    currentUser?.avatarUrl && !currentUser.avatarUrl.includes('res.cloudinary.com/demo/')
+      ? currentUser.avatarUrl
+      : '',
+  );
+  const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -20,11 +26,15 @@ export function AvatarUploadModal({ onClose }: AvatarUploadModalProps) {
     e.preventDefault();
     setSaving(true);
     setError(null);
+    let uploadedPublicId: string | null = null;
     try {
-      await userApi.updateAvatar(currentUser.id, avatarUrl.trim() || null);
+      const resolved = await resolveImageBeforeSave(pendingAvatarFile, avatarUrl, 'avatars');
+      uploadedPublicId = resolved.uploadedPublicId;
+      await userApi.updateAvatar(currentUser.id, resolved.url);
       await refreshProfile();
       onClose();
     } catch (err) {
+      await rollbackUploadedMedia([uploadedPublicId]);
       setError(getErrorMessage(err));
     } finally {
       setSaving(false);
@@ -53,6 +63,8 @@ export function AvatarUploadModal({ onClose }: AvatarUploadModalProps) {
             folder="avatars"
             value={avatarUrl}
             onChange={setAvatarUrl}
+            pendingFile={pendingAvatarFile}
+            onPendingFileChange={setPendingAvatarFile}
           />
 
           {error && (

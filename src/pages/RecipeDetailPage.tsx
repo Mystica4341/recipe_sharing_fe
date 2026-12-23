@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowDown,
@@ -53,6 +53,7 @@ import type {
   ReviewRatingSummary,
   Tag,
 } from '../types/models';
+import { resolveImageBeforeSave, rollbackUploadedMedia } from '../utils/deferredMedia';
 import {
   formatRegionLabel,
   getEmbedVideoUrl,
@@ -192,6 +193,23 @@ export function RecipeDetailPage() {
   const [editStepLabel, setEditStepLabel] = useState('');
   const [editStepInstruction, setEditStepInstruction] = useState('');
   const [editStepImageUrl, setEditStepImageUrl] = useState('');
+
+  // Deferred local image files (uploaded to Cloudinary only on Save)
+  const [pendingThumbnailFile, setPendingThumbnailFile] = useState<File | null>(null);
+  const [pendingNewStepFile, setPendingNewStepFile] = useState<File | null>(null);
+  const [pendingEditStepFile, setPendingEditStepFile] = useState<File | null>(null);
+
+  const pendingThumbnailPreview = useMemo(
+    () => (pendingThumbnailFile ? URL.createObjectURL(pendingThumbnailFile) : null),
+    [pendingThumbnailFile],
+  );
+
+  useEffect(() => {
+    if (!pendingThumbnailPreview) return;
+    return () => {
+      URL.revokeObjectURL(pendingThumbnailPreview);
+    };
+  }, [pendingThumbnailPreview]);
 
   // Interactive checklists (View Mode)
   const [checkedIngredients, setCheckedIngredients] = useState<Set<string>>(new Set());
@@ -346,6 +364,9 @@ export function RecipeDetailPage() {
 
   const exitEditMode = () => {
     if (recipe) syncDraftsFromRecipe(recipe);
+    setPendingThumbnailFile(null);
+    setPendingNewStepFile(null);
+    setPendingEditStepFile(null);
     setEditingIngId(null);
     setEditingStepId(null);
     setInsertAfterStepId(null);
@@ -377,6 +398,7 @@ export function RecipeDetailPage() {
     setSavingMeta(true);
     setEditError(null);
     setEditNotice(null);
+    const uploadedPublicIds: string[] = [];
     try {
       // Commit any open inline ingredient or step edit first
       if (editingIngId && editIngName.trim()) {
@@ -389,18 +411,36 @@ export function RecipeDetailPage() {
       }
 
       if (editingStepId && editStepInstruction.trim()) {
+        const resolvedStepImg = await resolveImageBeforeSave(
+          pendingEditStepFile,
+          editStepImageUrl,
+          'steps',
+        );
+        if (resolvedStepImg.uploadedPublicId) {
+          uploadedPublicIds.push(resolvedStepImg.uploadedPublicId);
+        }
         await recipeStepApi.update(recipe.id, editingStepId, {
           stepLabel: editStepLabel.trim() || null,
           instruction: editStepInstruction.trim(),
-          imageUrl: editStepImageUrl.trim() || null,
+          imageUrl: resolvedStepImg.url,
         });
         setEditingStepId(null);
+        setPendingEditStepFile(null);
+      }
+
+      const resolvedThumb = await resolveImageBeforeSave(
+        pendingThumbnailFile,
+        draftThumbnailUrl,
+        'recipes',
+      );
+      if (resolvedThumb.uploadedPublicId) {
+        uploadedPublicIds.push(resolvedThumb.uploadedPublicId);
       }
 
       const updated = await recipeApi.update(recipe.id, {
         title: draftTitle.trim(),
         description: draftDescription.trim(),
-        thumbnailUrl: draftThumbnailUrl.trim() || null,
+        thumbnailUrl: resolvedThumb.url,
         videoUrl: draftVideoUrl.trim() || null,
         cookingTimeMinutes: Number(draftCookingTime),
         servings: Number(draftServings),
@@ -411,6 +451,7 @@ export function RecipeDetailPage() {
       });
       setRecipe(updated);
       syncDraftsFromRecipe(updated);
+      setPendingThumbnailFile(null);
 
       if (updated.slug !== slug) {
         navigate(`/recipes/${updated.slug}${exitAfter ? '' : '?edit=true'}`, { replace: true });
@@ -422,6 +463,7 @@ export function RecipeDetailPage() {
         setEditNotice(lang === 'vi' ? 'Đã lưu thay đổi công thức!' : 'Recipe changes saved!');
       }
     } catch (err) {
+      await rollbackUploadedMedia(uploadedPublicIds);
       setEditError(getErrorMessage(err));
     } finally {
       setSavingMeta(false);
@@ -537,11 +579,19 @@ export function RecipeDetailPage() {
     e.preventDefault();
     if (!recipe || !newStepInstruction.trim()) return;
     setEditError(null);
+    let uploadedPublicId: string | null = null;
     try {
+      const resolvedImg = await resolveImageBeforeSave(
+        pendingNewStepFile,
+        newStepImageUrl,
+        'steps',
+      );
+      uploadedPublicId = resolvedImg.uploadedPublicId;
+
       const added = await recipeStepApi.add(recipe.id, {
         stepLabel: newStepLabel.trim() || null,
         instruction: newStepInstruction.trim(),
-        imageUrl: newStepImageUrl.trim() || null,
+        imageUrl: resolvedImg.url,
       });
 
       let nextSteps = [...recipe.steps, added].sort((a, b) => a.stepNumber - b.stepNumber);
@@ -559,7 +609,9 @@ export function RecipeDetailPage() {
       setInsertAfterStepId(null);
       setNewStepInstruction('');
       setNewStepImageUrl('');
+      setPendingNewStepFile(null);
     } catch (err) {
+      await rollbackUploadedMedia([uploadedPublicId]);
       setEditError(getErrorMessage(err));
     }
   };
@@ -567,11 +619,19 @@ export function RecipeDetailPage() {
   const handleSaveEditStep = async (id: string) => {
     if (!recipe || !editStepInstruction.trim()) return;
     setEditError(null);
+    let uploadedPublicId: string | null = null;
     try {
+      const resolvedImg = await resolveImageBeforeSave(
+        pendingEditStepFile,
+        editStepImageUrl,
+        'steps',
+      );
+      uploadedPublicId = resolvedImg.uploadedPublicId;
+
       const updated = await recipeStepApi.update(recipe.id, id, {
         stepLabel: editStepLabel.trim() || null,
         instruction: editStepInstruction.trim(),
-        imageUrl: editStepImageUrl.trim() || null,
+        imageUrl: resolvedImg.url,
       });
       setRecipe((prev) =>
         prev
@@ -579,7 +639,9 @@ export function RecipeDetailPage() {
           : prev,
       );
       setEditingStepId(null);
+      setPendingEditStepFile(null);
     } catch (err) {
+      await rollbackUploadedMedia([uploadedPublicId]);
       setEditError(getErrorMessage(err));
     }
   };
@@ -812,10 +874,12 @@ export function RecipeDetailPage() {
       ? Math.round((checkedSteps.size / recipe.steps.length) * 100)
       : 0;
 
-  const previewThumbnail = getRecipeThumbnail({
-    slug: recipe.slug,
-    thumbnailUrl: editMode ? draftThumbnailUrl || null : recipe.thumbnailUrl,
-  });
+  const previewThumbnail =
+    (editMode && pendingThumbnailPreview) ||
+    getRecipeThumbnail({
+      slug: recipe.slug,
+      thumbnailUrl: editMode ? draftThumbnailUrl || null : recipe.thumbnailUrl,
+    });
 
   const statusStyles: Record<string, string> = {
     PUBLISHED: 'bg-[#E7F2EC] text-[#28543E]',
@@ -1267,6 +1331,8 @@ export function RecipeDetailPage() {
                 folder="recipes"
                 value={draftThumbnailUrl}
                 onChange={setDraftThumbnailUrl}
+                pendingFile={pendingThumbnailFile}
+                onPendingFileChange={setPendingThumbnailFile}
                 compact
               />
             </div>
@@ -1652,6 +1718,8 @@ export function RecipeDetailPage() {
                 folder="steps"
                 value={newStepImageUrl}
                 onChange={setNewStepImageUrl}
+                pendingFile={pendingNewStepFile}
+                onPendingFileChange={setPendingNewStepFile}
                 placeholder="Đường dẫn ảnh minh họa (không bắt buộc)"
                 compact
               />
@@ -1705,12 +1773,17 @@ export function RecipeDetailPage() {
                           folder="steps"
                           value={editStepImageUrl}
                           onChange={setEditStepImageUrl}
+                          pendingFile={pendingEditStepFile}
+                          onPendingFileChange={setPendingEditStepFile}
                           compact
                         />
                         <div className="flex justify-end gap-2">
                           <button
                             type="button"
-                            onClick={() => setEditingStepId(null)}
+                            onClick={() => {
+                              setEditingStepId(null);
+                              setPendingEditStepFile(null);
+                            }}
                             className="rounded-full border border-[#E6DDD0] px-3.5 py-1.5 text-xs font-semibold text-[#57534E] cursor-pointer"
                           >
                             {t.recipe.cancel}

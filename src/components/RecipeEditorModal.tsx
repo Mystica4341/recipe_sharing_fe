@@ -21,6 +21,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { ImageUploader } from './ImageUploader';
 import { IngredientAutocompleteInput } from './IngredientAutocompleteInput';
 import { UnitSelect } from './UnitSelect';
+import { resolveImageBeforeSave, rollbackUploadedMedia } from '../utils/deferredMedia';
 import type {
   Category,
   IngredientDictionaryItem,
@@ -150,6 +151,11 @@ export function RecipeEditorModal({
   const [editStepInstruction, setEditStepInstruction] = useState('');
   const [editStepImageUrl, setEditStepImageUrl] = useState('');
 
+  // Deferred local image files (uploaded to Cloudinary only on Save)
+  const [pendingThumbnailFile, setPendingThumbnailFile] = useState<File | null>(null);
+  const [pendingNewStepFile, setPendingNewStepFile] = useState<File | null>(null);
+  const [pendingEditStepFile, setPendingEditStepFile] = useState<File | null>(null);
+
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -172,7 +178,17 @@ export function RecipeEditorModal({
     setSaving(true);
     setError(null);
     setNotice(null);
+    const uploadedPublicIds: string[] = [];
     try {
+      const resolvedThumb = await resolveImageBeforeSave(
+        pendingThumbnailFile,
+        thumbnailUrl,
+        'recipes',
+      );
+      if (resolvedThumb.uploadedPublicId) {
+        uploadedPublicIds.push(resolvedThumb.uploadedPublicId);
+      }
+
       if (currentRecipe) {
         // If user has an open inline ingredient or step edit, commit it too
         if (editingIngId && editIngName.trim()) {
@@ -188,19 +204,28 @@ export function RecipeEditorModal({
         }
 
         if (editingStepId && editStepInstruction.trim()) {
+          const resolvedEditStepImg = await resolveImageBeforeSave(
+            pendingEditStepFile,
+            editStepImageUrl,
+            'steps',
+          );
+          if (resolvedEditStepImg.uploadedPublicId) {
+            uploadedPublicIds.push(resolvedEditStepImg.uploadedPublicId);
+          }
           const updatedStep = await recipeStepApi.update(currentRecipe.id, editingStepId, {
             stepLabel: editStepLabel.trim() || null,
             instruction: editStepInstruction.trim(),
-            imageUrl: editStepImageUrl.trim() || null,
+            imageUrl: resolvedEditStepImg.url,
           });
           setSteps((prev) => prev.map((s) => (s.id === editingStepId ? updatedStep : s)));
           setEditingStepId(null);
+          setPendingEditStepFile(null);
         }
 
         const updated = await recipeApi.update(currentRecipe.id, {
           title: title.trim(),
           description: description.trim(),
-          thumbnailUrl: thumbnailUrl.trim() || null,
+          thumbnailUrl: resolvedThumb.url,
           videoUrl: videoUrl.trim() || null,
           cookingTimeMinutes: Number(cookingTimeMinutes),
           servings: Number(servings),
@@ -210,6 +235,8 @@ export function RecipeEditorModal({
           tags: selectedTags,
         });
         setCurrentRecipe(updated);
+        setThumbnailUrl(updated.thumbnailUrl ?? '');
+        setPendingThumbnailFile(null);
         onSaved();
         if (closeAfterSave) {
           onClose();
@@ -220,7 +247,7 @@ export function RecipeEditorModal({
         const created = await recipeApi.create({
           title: title.trim(),
           description: description.trim(),
-          thumbnailUrl: thumbnailUrl.trim() || null,
+          thumbnailUrl: resolvedThumb.url,
           videoUrl: videoUrl.trim() || null,
           cookingTimeMinutes: Number(cookingTimeMinutes),
           servings: Number(servings),
@@ -231,6 +258,8 @@ export function RecipeEditorModal({
           authorId,
         });
         setCurrentRecipe(created);
+        setThumbnailUrl(created.thumbnailUrl ?? '');
+        setPendingThumbnailFile(null);
         setIngredients(created.ingredients);
         setSteps(created.steps);
         onSaved();
@@ -246,6 +275,7 @@ export function RecipeEditorModal({
         setActiveTab('ingredients');
       }
     } catch (err) {
+      await rollbackUploadedMedia(uploadedPublicIds);
       setError(getErrorMessage(err));
     } finally {
       setSaving(false);
@@ -319,11 +349,15 @@ export function RecipeEditorModal({
     e.preventDefault();
     if (!currentRecipe || !stepInstruction.trim()) return;
     setError(null);
+    let uploadedPublicId: string | null = null;
     try {
+      const resolvedImg = await resolveImageBeforeSave(pendingNewStepFile, stepImageUrl, 'steps');
+      uploadedPublicId = resolvedImg.uploadedPublicId;
+
       const added = await recipeStepApi.add(currentRecipe.id, {
         stepLabel: stepLabelInput.trim() || null,
         instruction: stepInstruction.trim(),
-        imageUrl: stepImageUrl.trim() || null,
+        imageUrl: resolvedImg.url,
       });
 
       let nextSteps = [...steps, added].sort((a, b) => a.stepNumber - b.stepNumber);
@@ -343,8 +377,10 @@ export function RecipeEditorModal({
       setInsertAfterStepId(null);
       setStepInstruction('');
       setStepImageUrl('');
+      setPendingNewStepFile(null);
       onSaved();
     } catch (err) {
+      await rollbackUploadedMedia([uploadedPublicId]);
       setError(getErrorMessage(err));
     }
   };
@@ -352,16 +388,26 @@ export function RecipeEditorModal({
   const handleSaveEditStep = async (id: string) => {
     if (!currentRecipe || !editStepInstruction.trim()) return;
     setError(null);
+    let uploadedPublicId: string | null = null;
     try {
+      const resolvedImg = await resolveImageBeforeSave(
+        pendingEditStepFile,
+        editStepImageUrl,
+        'steps',
+      );
+      uploadedPublicId = resolvedImg.uploadedPublicId;
+
       const updated = await recipeStepApi.update(currentRecipe.id, id, {
         stepLabel: editStepLabel.trim() || null,
         instruction: editStepInstruction.trim(),
-        imageUrl: editStepImageUrl.trim() || null,
+        imageUrl: resolvedImg.url,
       });
       setSteps((prev) => prev.map((s) => (s.id === id ? updated : s)));
       setEditingStepId(null);
+      setPendingEditStepFile(null);
       onSaved();
     } catch (err) {
+      await rollbackUploadedMedia([uploadedPublicId]);
       setError(getErrorMessage(err));
     }
   };
@@ -563,6 +609,8 @@ export function RecipeEditorModal({
                   folder="recipes"
                   value={thumbnailUrl}
                   onChange={setThumbnailUrl}
+                  pendingFile={pendingThumbnailFile}
+                  onPendingFileChange={setPendingThumbnailFile}
                   placeholder="Nhập hoặc dán đường dẫn ảnh..."
                 />
                 <div>
@@ -808,6 +856,8 @@ export function RecipeEditorModal({
                   folder="steps"
                   value={stepImageUrl}
                   onChange={setStepImageUrl}
+                  pendingFile={pendingNewStepFile}
+                  onPendingFileChange={setPendingNewStepFile}
                   placeholder="Đường dẫn ảnh minh họa (không bắt buộc)"
                   compact
                 />
@@ -863,12 +913,17 @@ export function RecipeEditorModal({
                               folder="steps"
                               value={editStepImageUrl}
                               onChange={setEditStepImageUrl}
+                              pendingFile={pendingEditStepFile}
+                              onPendingFileChange={setPendingEditStepFile}
                               compact
                             />
                             <div className="flex justify-end gap-2">
                               <button
                                 type="button"
-                                onClick={() => setEditingStepId(null)}
+                                onClick={() => {
+                                  setEditingStepId(null);
+                                  setPendingEditStepFile(null);
+                                }}
                                 className="rounded-full border border-[#E6DDD0] px-3 py-1 text-xs font-semibold text-[#57534E] cursor-pointer"
                               >
                                 {t.recipe.cancel}

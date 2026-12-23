@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Ban,
   Bell,
@@ -26,6 +26,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import type { NotificationType, User, UserRole } from '../types/models';
+import { resolveImageBeforeSave, rollbackUploadedMedia } from '../utils/deferredMedia';
 import { getUserInitials } from '../utils/recipeMedia';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ImageUploader } from './ImageUploader';
@@ -59,7 +60,20 @@ export function UserDetailModal({
   const [avatarUrl, setAvatarUrl] = useState(
     user.avatarUrl && !user.avatarUrl.includes('res.cloudinary.com/demo/') ? user.avatarUrl : '',
   );
+  const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(null);
   const [role, setRole] = useState<UserRole>(user.role);
+
+  const pendingAvatarPreview = useMemo(
+    () => (pendingAvatarFile ? URL.createObjectURL(pendingAvatarFile) : null),
+    [pendingAvatarFile],
+  );
+
+  useEffect(() => {
+    if (!pendingAvatarPreview) return;
+    return () => {
+      URL.revokeObjectURL(pendingAvatarPreview);
+    };
+  }, [pendingAvatarPreview]);
 
   // Activity stats
   const [bookmarksCount, setBookmarksCount] = useState<number | null>(null);
@@ -110,14 +124,22 @@ export function UserDetailModal({
     setSaving(true);
     setError(null);
     setNotice(null);
+    let uploadedPublicId: string | null = null;
     try {
+      const resolvedAvatar = await resolveImageBeforeSave(
+        pendingAvatarFile,
+        avatarUrl,
+        'avatars',
+      );
+      uploadedPublicId = resolvedAvatar.uploadedPublicId;
+
       let latest = await userApi.updateProfile(targetUser.id, {
         displayName: displayName.trim(),
         bio: bio.trim() || null,
         phoneNumber: phoneNumber.trim() || null,
       });
 
-      const normalizedAvatar = avatarUrl.trim() || null;
+      const normalizedAvatar = resolvedAvatar.url;
       if (normalizedAvatar !== (targetUser.avatarUrl ?? null)) {
         latest = await userApi.updateAvatar(targetUser.id, normalizedAvatar);
       }
@@ -126,6 +148,8 @@ export function UserDetailModal({
         latest = await userApi.changeRole(targetUser.id, role);
       }
 
+      setAvatarUrl(latest.avatarUrl ?? '');
+      setPendingAvatarFile(null);
       setTargetUser(latest);
       if (isSelf) {
         await refreshProfile();
@@ -137,6 +161,7 @@ export function UserDetailModal({
           : 'User details updated successfully!',
       );
     } catch (err) {
+      await rollbackUploadedMedia([uploadedPublicId]);
       setError(getErrorMessage(err));
     } finally {
       setSaving(false);
@@ -198,7 +223,8 @@ export function UserDetailModal({
   };
 
   const previewAvatar =
-    avatarUrl.trim() && !avatarUrl.includes('res.cloudinary.com/demo/') ? avatarUrl.trim() : null;
+    pendingAvatarPreview ||
+    (avatarUrl.trim() && !avatarUrl.includes('res.cloudinary.com/demo/') ? avatarUrl.trim() : null);
 
   const statusStyles: Record<string, string> = {
     ACTIVE: 'bg-[#E7F2EC] text-[#28543E]',
@@ -403,6 +429,8 @@ export function UserDetailModal({
                 folder="avatars"
                 value={avatarUrl}
                 onChange={setAvatarUrl}
+                pendingFile={pendingAvatarFile}
+                onPendingFileChange={setPendingAvatarFile}
                 compact
               />
 
